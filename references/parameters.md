@@ -72,7 +72,7 @@ V1 OpenAI-compatible configurations accept these six values. V2 preserves non-em
 
 ## Visual Deliverables and Transparency
 
-The API background and native-alpha controls below apply to OpenAI-compatible. Atlas, xAI, and Gemini do not transport that dedicated parameter here; local processing of a saved supported PNG remains separate.
+The API background and native-alpha controls below apply to OpenAI-compatible and compatible Gemini models. Nano Banana 3 uses `response_format.background` in Interactions and `generationConfig.imageConfig.background` in generateContent.
 
 `--asset` marks an explicit single visual deliverable and prefers PNG. It can represent a logo element, product cutout, sticker, interface element, game asset, diagram element, or other isolated deliverable. It does not select an industry or force a centered composition.
 

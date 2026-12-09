@@ -69,9 +69,9 @@ Optional provider `endpoints.generate` and `endpoints.edit` specify complete URL
 
 ## Defaults and native fields
 
-V2 API transparency policy belongs to `models[profileId].transparency`. Top-level `transparency` controls Plugin host-image and independent local-delivery operations, not API profiles; top-level `postprocess.enabled` still controls permission for local transparency processing. Only OpenAI-compatible transports `native-alpha`; Atlas, xAI, and Gemini do not support that dedicated parameter here. See [transparency settings](./configuration.md#transparency-settings).
+V2 API transparency policy belongs to `models[profileId].transparency`. Top-level `transparency` controls Plugin host-image and independent local-delivery operations, not API profiles; top-level `postprocess.enabled` still controls permission for local transparency processing. OpenAI-compatible and Gemini image models with native transparency support can receive `native-alpha`. See [transparency settings](./configuration.md#transparency-settings).
 
-In v2, top-level `defaults` contains execution settings only. Image defaults belong to each model; `host_defaults` stores host and local output preferences. xAI accepts common aspect ratio, resolution, and quality fields; Interactions accepts aspect ratio, resolution, and format; generateContent accepts aspect ratio and resolution. Use local delivery for exact pixel sizing of supported PNG sources. Local delivery does not transcode JPEG or WebP.
+In v2, top-level `defaults` contains execution settings only. Image defaults belong to each model; `host_defaults` stores host and local output preferences. xAI accepts common aspect ratio, resolution, and quality fields; both Gemini protocols accept aspect ratio, resolution, format and background when the model supports them. Use local delivery for exact pixel sizing of supported PNG sources. Local delivery does not transcode JPEG or WebP.
 
 Single calls accept `size`, `aspectRatio`, `resolution`, `quality`, and `format`, where supported by the protocol. Standalone exposes corresponding CLI options. Do not specify `size` and aspect ratio/resolution at the same priority. A higher-priority dimension representation replaces the other lower-priority representation. V2 does not maintain a model-name or future quality/aspect/resolution value whitelist. Providers decide which values they support. V1 and Atlas retain their existing quality validation; OpenAI-compatible generation also accepts GIF and static SVG, with the restrictions below.
 
@@ -95,7 +95,7 @@ Declare optional canvas controls with `parameter_fields`, for example in a gener
 
 Supported types are `string`, `integer`, `number`, `boolean`, `object`, and `array`. Non-overlapping `path` values identify native JSON fields. `default`, `enum`, `minimum`, and `maximum` describe values and controls. Enum declarations are hints, not a whitelist against future service values. Declaring a field does not prove provider support.
 
-`capabilities` describes the profile's intended operations; `limits.max_input_images` can bound the total parent and reference images. Implemented protocol capabilities still apply: Atlas cannot edit, and xAI/Gemini have no dedicated mask transport here. Semantic region annotations remain usable without promising strict pixel boundaries.
+`capabilities` describes the profile's intended operations; `limits.max_input_images` can bound the total parent and reference images. Set `mask: true` on Gemini profiles that support binary hard masks. Other Gemini profiles can use semantic annotations. Atlas supports generation only, and xAI has no dedicated mask transport.
 
 ## Output size limits
 
@@ -144,6 +144,63 @@ Verified source profile and fingerprint metadata can restore a source choice. Im
 Standalone supports `imagegen.py list-models`, `--profile` for a profile or unique alias, and `--parameters '{"seed":7}'` for native overrides. JSONL rows accept independent `modelProfileId` and `parameters` values.
 
 See [migration](./migration.md) for explicit upgrades and [image jobs](./image-jobs.md) for polling, immutable originals, and complete final delivery.
+
+## Nano Banana 3
+
+Choose the API Key route and use a paid Gemini API project. Set `GEMINI_API_KEY` in the Plugin process environment. For an existing v2 configuration, merge the provider and model entries below, then rebind the project. To keep your current default, select `google/banana3` for one request. The same model also accepts `gemini-generate-content` with the v1beta base URL.
+
+```json
+{
+  "config_version": 2,
+  "auth_mode": "apikey",
+  "active_profile": "google/banana3",
+  "providers": {
+    "google": {
+      "protocol": "gemini-interactions",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "api_key_env": "GEMINI_API_KEY"
+    }
+  },
+  "models": {
+    "google/banana3": {
+      "provider": "google",
+      "model": "gemini-nano-banana-3",
+      "display_name": "Nano Banana 3",
+      "aliases": [
+        "banana3"
+      ],
+      "capabilities": {
+        "generate": true,
+        "edit": true,
+        "mask": true,
+        "multi_reference": true
+      },
+      "limits": {
+        "max_input_images": 14
+      },
+      "transparency": {
+        "default_route": "native-alpha",
+        "native": {
+          "enabled": true
+        }
+      }
+    }
+  },
+  "defaults": {
+    "timeout_seconds": 600
+  }
+}
+```
+
+| Goal | Plugin request |
+| --- | --- |
+| Transparent logo or one cutout | Generate or edit with `transparency.route: "native-alpha"`. The model returns a PNG with an alpha channel. |
+| Change only a painted area | Select this profile in the API canvas and paint an edit mask. Google receives the base image and a same-size binary PNG. White allows changes and black preserves the parent. Google documents a base size from 512×512 to the 2K patch budget and a maximum aspect ratio of 8:1. |
+| Separate a poster into layers | Use `edit_image` with the poster, a prompt naming the layers, and `geminiTask: "decompose"`. One request yields 3–6 originals in stacking order. `parameters.layerIndex` starts at 0 for the background. |
+| Create an editable SVG | Use `generate_image` or `edit_image` with a design prompt and `geminiTask: "svg_layering"`. Export the SVG original for editable text and groups. The other original is the PNG preview. The static SVG reader accepts embedded PNG/JPEG plates for this task. |
+| Enlarge existing images | Use `edit_image` with `geminiTask: "upscale"`, a parent, optionally more images in `referenceImageIds`, and `resolution: "2K"`, `"4K"` or `"8K"`. Omit the prompt and aspect ratio. Google returns one result per input in the same order. An 8K upscale needs at least a 2K-tier input. |
+
+For these grouped tasks leave `count` at 1. Render the IDs returned by the job in groups of up to ten. Ordinary generation can request 1K, 2K, 4K or 8K using `resolution`. For large images, the Plugin accepts up to 64 MiB per decoded file and 96 MiB for the complete JSON response, including base64. Local PNG processing has separate pixel limits. See the [official model reference](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3) and [image task examples](https://aistudio.google.com/docs/image-generation).
 
 ## GPT Image 2.6: GIF, SVG and markup
 

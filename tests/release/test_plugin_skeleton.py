@@ -265,6 +265,20 @@ class PluginSkeletonTests(unittest.TestCase):
         self.assertIn("fallbackEligible", text)
         self.assertIn("prepared", text)
 
+    def test_skill_resolves_host_output_paths_before_judging_availability(self) -> None:
+        text = SKILL_PATH.read_text(encoding="utf-8")
+        self.assertTrue("### Host capability and output" in text, "Missing host output guidance")
+        guidance = text.split("### Host capability and output", 1)[1].split("\n## ", 1)[0]
+        for required in (
+            "current callable tools",
+            "image_url",
+            "output_hint",
+            "hostOutput.savedPath",
+            "successful generation with blocked local handoff",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, guidance)
+
     def test_skill_routes_local_delivery_and_presents_only_published_derivatives(self) -> None:
         text = SKILL_PATH.read_text(encoding="utf-8")
 

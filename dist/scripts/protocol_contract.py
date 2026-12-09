@@ -11,8 +11,8 @@ class ProtocolError(ValueError):
         self.error_kind = code
 
 
-def final_inline_image(data: Any, mime: Any) -> dict[str, Any]:
-    if mime is not None and mime not in {"image/png", "image/jpeg", "image/webp"}:
+def final_inline_image(data: Any, mime: Any, *, allow_svg=False) -> dict[str, Any]:
+    if mime is not None and mime not in {"image/png", "image/jpeg", "image/webp"} and not (allow_svg and mime == "image/svg+xml"):
         raise ProtocolError("provider returned an unsupported image MIME type", "image_response_invalid_mime")
     return {"b64_json": data}
 

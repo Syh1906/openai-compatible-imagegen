@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { withClient, artifact, PNG_BASE64, assertToolErrorCode } from "../support/mcp-tool-client.mjs";
@@ -9,12 +9,53 @@ import { resolveModelSelection, bindCanvasSelection } from "../../mcp/model-sele
 import { parseEditorDraft } from "../../mcp/editor-draft-contract.mjs";
 import { runImageTask } from "../../mcp/image-runtime.mjs";
 import { safeImageSizeError } from "../../mcp/image-size-contract.mjs";
+import { resolveImageConfigBinding } from "../../mcp/config-resolution.mjs";
 
 const config = { config_version: 2, active_profile: "a", providers: { p: { protocol: "openai-compatible", base_url: "https://example.test/v1" } }, models: {
   a: { provider: "p", model: "same", aliases: ["first"], capabilities: { edit: true } },
   b: { provider: "p", model: "same", capabilities: { edit: true } },
 } };
 const context = { apiRuntimeConfig: config, activeProfile: "a" };
+
+test("published Nano Banana configuration binds its model alias on the API Key route", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "gemini-profile-"));
+  try {
+    const guide = await readFile(new URL("../../docs/guides/models.md", import.meta.url), "utf8");
+    const example = guide.replaceAll("\r\n", "\n").split("## Nano Banana 3\n")[1].split("```json\n")[1].split("\n```")[0];
+    const binding = await resolveImageConfigBinding({
+      projectRoot: root, userHome: root,
+      readConfigFile: async (_file, { required }) => required ? Buffer.from(example) : null,
+    });
+    assert.equal(binding.defaultAuthMode, "apikey");
+    assert.equal(resolveModelSelection(binding, "banana3").modelProfileId, "google/banana3");
+    assert.equal(binding.apiRuntimeConfig.providers.google.api_key_env, "GEMINI_API_KEY");
+  } finally { await rm(root, { recursive: true }); }
+});
+
+test("Gemini tasks survive durable submission and deliver the complete image group", async () => {
+  const parent = artifact("img_01J00000000000000000000000");
+  const children = [1, 2, 3].map(index => artifact(`img_01J0000000000000000000000${index}`, [parent.id]));
+  const tasks = [];
+  await withClient({
+    runTask: async (task) => {
+      tasks.push(task);
+      return { ok: true, artifacts: task.geminiTask === "decompose" ? children : children.slice(0, 1) };
+    },
+    readArtifact: async (id) => ({ metadata: children.find(item => item.id === id) ?? parent, data: PNG_BASE64 }),
+  }, async (client) => {
+    const split = await client.callTool({ name: "edit_image", arguments: {
+      parentImageId: parent.id, prompt: "Separate the background, title and cup", geminiTask: "decompose",
+    } });
+    assert.deepEqual(split.structuredContent.artifacts.map(item => item.id), children.map(item => item.id));
+    const upscale = await client.callTool({ name: "edit_image", arguments: {
+      parentImageId: parent.id, resolution: "4K", geminiTask: "upscale",
+    } });
+    assert.equal(upscale.isError, undefined, JSON.stringify(upscale));
+    assert.deepEqual(tasks.map(task => task.geminiTask), ["decompose", "upscale"]);
+    assert.equal(tasks[1].prompt, undefined);
+    assert.equal(tasks[1].output.resolution, "4K");
+  });
+});
 
 test("canvas markup stays bound to the selected capable model and edit task", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "markup-binding-"));

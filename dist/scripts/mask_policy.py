@@ -75,9 +75,14 @@ class MaskedEditContext:
     submission_id: str
 
 
-def build_effective_prompt(source_prompt: str, strategy: str) -> str:
+def build_effective_prompt(source_prompt: str, strategy: str, *, binary_mask: bool = False) -> str:
     """Place exactly one authoritative mask guard after all user-controlled text."""
     guard = mask_guard_for_strategy(strategy)
+    if binary_mask:
+        guard = guard.replace(
+            "Transparent pixels may be changed. Opaque pixels are locked to the parent image. Partially transparent pixels are a transition band.",
+            "White pixels may be edited. Black pixels are locked to the base image.",
+        )
     source_without_guard = source_prompt
     for known_guard in (MASK_GUARD_V1, *MASK_GUARD_V2_BY_STRATEGY.values()):
         source_without_guard = source_without_guard.replace(known_guard, "")
@@ -280,6 +285,8 @@ def prepare_masked_edit(
     parent_path: Path,
     parent_snapshot: bytes,
     source_prompt: str,
+    *,
+    binary_mask: bool = False,
 ) -> MaskedEditContext | None:
     mask_value = task.get("mask")
     policy_value = task.get("maskPolicy")
@@ -305,7 +312,7 @@ def prepare_masked_edit(
     if not isinstance(submission_id, str) or not SUBMISSION_ID_PATTERN.fullmatch(submission_id):
         raise ValueError("masked edit requires a valid server-issued submissionId")
 
-    effective_prompt = build_effective_prompt(source_prompt, policy["strategy"])
+    effective_prompt = build_effective_prompt(source_prompt, policy["strategy"], binary_mask=binary_mask)
     width = policy["width"]
     height = policy["height"]
     if params.get("format") != "png" or params.get("count") != 1:

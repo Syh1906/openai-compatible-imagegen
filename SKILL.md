@@ -132,7 +132,7 @@ Treat `--transparent` as delivery intent. The CLI `--background` accepts only `a
 
 Map an explicit user preference to an explicit per-run switch: use `--postprocess` when the user allows or requests local processing. `--no-postprocess` disables local transparency pixel changes, including native fallback. For non-native routes, an exact prompt-only rule selects `prompt-alpha`; otherwise the runtime keeps the prompt unchanged and inspects returned alpha. The switch does not disable a selected native request. Explicit delivery transforms may still run after transparency passes. Omitting both switches inherits `postprocess.enabled`.
 
-The native request and background controls below apply to OpenAI-compatible. Atlas, xAI, and Gemini have no dedicated native-alpha transport here; use compatible local delivery on saved PNG originals. For v2 API calls, resolve transparency from the selected profile, not the top-level host/local policy.
+The native request and background controls below apply to OpenAI-compatible and compatible Gemini image models. Nano Banana 3 uses the selected Gemini protocol's native background field. For v2 API calls, resolve transparency from the selected profile, not the top-level host/local policy.
 
 Choose the request route before sending the request:
 

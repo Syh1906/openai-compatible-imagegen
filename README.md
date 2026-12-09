@@ -20,6 +20,8 @@ MuAPI can be used through the OpenAI-compatible image-generation route. See the 
 
 API Key profiles support OpenAI-compatible, Atlas, xAI Images, Gemini Interactions, and Gemini generateContent protocols. Configure provider connections, aliases, and native parameter fields independently, then choose a model for one request or canvas edit. See [model configuration](docs/guides/models.md).
 
+With a paid Gemini API project, [Nano Banana 3](docs/guides/models.md#nano-banana-3) can produce transparent assets, edit a masked region, split an image into layers, export an editable SVG with a PNG preview, or upscale an existing image to 8K.
+
 | Package | Best for | Includes |
 | --- | --- | --- |
 | **Standalone Skill** | Codex CLI, Claude Code, OpenCode, and other Agent Skills clients | Generation, editing, JSONL batches, transparency, delivery, and QA |

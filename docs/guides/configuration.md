@@ -291,7 +291,7 @@ The Atlas protocol supports text-to-image generation with JPEG or PNG output. It
 
 ## Transparency settings
 
-The snippet below uses the top-level policy of flat Standalone and v1 configurations. For v2 API requests, put its `transparency` object inside the selected `models[profileId]`; top-level `transparency` remains the Plugin host/local policy. Only OpenAI-compatible supports the native parameter here; Atlas, xAI, and Gemini require an applicable local route after generation.
+The snippet below uses the top-level policy of flat Standalone and v1 configurations. For v2 API requests, put its `transparency` object inside the selected `models[profileId]`; top-level `transparency` remains the Plugin host/local policy. OpenAI-compatible and compatible Gemini models support native transparency. See the [Nano Banana 3 profile](./models.md#nano-banana-3).
 
 New Plugin OpenAI-compatible API Key templates enable native transparency. The Standalone example and setup wizard retain their local transparency policy; enable native transparency explicitly when needed. Installation and updates preserve existing configuration. To enable it in an older configuration, ask Codex to merge these settings. ChatGPT does not use these provider parameters; Atlas requires a local transparency route.
 

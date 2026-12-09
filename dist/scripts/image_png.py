@@ -169,7 +169,7 @@ def read_png_rgba_bytes(data: bytes) -> dict[str, Any]:
     return {"width": width, "height": height, "pixels": PixelBuffer(packed)}
 
 
-def write_png_rgba(path: Path, width: int, height: int, pixels: Sequence[Pixel]) -> None:
+def encode_png_rgba(width: int, height: int, pixels: Sequence[Pixel]) -> bytes:
     if width < 1 or height < 1 or width * height > MAX_PNG_PIXELS:
         raise ValueError("PNG dimensions are not supported")
     if len(pixels) != width * height:
@@ -189,8 +189,13 @@ def write_png_rgba(path: Path, width: int, height: int, pixels: Sequence[Pixel])
         _png_chunk(b"IDAT", zlib.compress(bytes(raw))),
         _png_chunk(b"IEND", b""),
     ]
+    return PNG_SIGNATURE + b"".join(chunks)
+
+
+def write_png_rgba(path: Path, width: int, height: int, pixels: Sequence[Pixel]) -> None:
+    data = encode_png_rgba(width, height, pixels)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(PNG_SIGNATURE + b"".join(chunks))
+    path.write_bytes(data)
 
 
 def alpha_bbox(pixels: Sequence[Pixel], width: int, height: int) -> tuple[int, int, int, int] | None:

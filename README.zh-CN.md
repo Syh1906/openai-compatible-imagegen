@@ -20,6 +20,8 @@ MuAPI 可以通过 OpenAI 兼容的图片生成路线使用。服务详情请参
 
 API Key profile 支持 OpenAI-compatible、Atlas、xAI Images、Gemini Interactions 和 Gemini generateContent 协议。供应商连接、模型别名和原生参数字段可独立配置，聊天与画布可以选择仅用于本次请求的模型。参见[多模型配置](docs/guides/models.zh-CN.md)。
 
+使用付费 Gemini API 项目接入 [Nano Banana 3](docs/guides/models.zh-CN.md#nano-banana-3)，可以生成透明素材、按画布蒙版改图、拆分图层、导出可编辑 SVG 与 PNG 预览，也可以将已有图片放大到 8K。
+
 | 安装形态 | 适合场景 | 包含内容 |
 | --- | --- | --- |
 | **Standalone Skill** | Codex CLI、Claude Code、OpenCode 和其他 Agent Skills 客户端 | 生成、编辑、JSONL 批处理、透明处理、交付和 QA |

@@ -306,8 +306,11 @@ def detect_image_format(data: bytes) -> str | None:
     return _inspect_image_format(data)[0]
 
 
-def inspect_response_image(data: bytes) -> ImageInspection:
+def inspect_response_image(data: bytes, *, layered_svg: bool = False) -> ImageInspection:
     """Deeply validate one provider image and return its actual format and size."""
+    if layered_svg and data.lstrip().startswith((b"<", b"\xef\xbb\xbf")):
+        width, height = svg_dimensions(data, inspect_plate=inspect_response_image)
+        return ImageInspection("svg", width, height, None)
     image_format, validation_warning = _inspect_image_format(data)
     if image_format is None:
         raise ValueError("image is not a complete PNG, JPEG, WebP, GIF, or static SVG payload")

@@ -23,6 +23,7 @@ for import_root in (SCRIPT_DIR, SKILL_DIR):
 import image_delivery
 import image_transport
 import image_provider_requests
+from gemini_image_tasks import GEMINI_PROTOCOLS, TASKS as GEMINI_TASKS
 from native_image_protocols import NATIVE_PROTOCOLS
 from image_request_options import resolve_request_options
 from image_size_limits import ImageSizeError, validate_request_size
@@ -512,11 +513,12 @@ def read_png_rgba(path: Path) -> dict[str, Any]:
     return {"width": decoded.width, "height": decoded.height, "pixels": pixels}
 
 
-def image_has_alpha(image_bytes: bytes) -> bool:
+def image_has_alpha(image_bytes: bytes) -> bool | None:
     try:
         decoded = decode_png_rgba(image_bytes)
     except ValueError:
-        return False
+        # Large or unsupported PNG layouts are checked separately during delivery.
+        return None if image_bytes.startswith(PNG_SIGNATURE) else False
     return any(decoded.pixels[index] < 255 for index in range(3, len(decoded.pixels), 4))
 
 
@@ -693,13 +695,33 @@ def run_machine_task(
             }
 
         prompt = str(task.get("prompt") or "").strip()
-        if not prompt:
+        gemini_task = task.get("geminiTask")
+        output = task.get("output") or {}
+        if not isinstance(output, dict):
+            raise MachineTaskError("invalid_task", "output must be a JSON object")
+        requested_format = output.get("format") or effective_cfg.defaults.get("output_format")
+        if gemini_task is None and effective_cfg.protocol in GEMINI_PROTOCOLS and requested_format == "svg":
+            gemini_task = "svg_layering"
+        if gemini_task is not None:
+            if effective_cfg.protocol not in GEMINI_PROTOCOLS or not isinstance(gemini_task, str) or gemini_task not in GEMINI_TASKS:
+                raise MachineTaskError("unsupported_capability", "select a Gemini image profile for this task")
+            if operation != "edit" and gemini_task != "svg_layering":
+                raise MachineTaskError("invalid_task", "this Gemini task requires an input image")
+            if is_batch_item or any(task.get(key) for key in ("annotationId", "submissionId", "mask", "transparency", "delivery")):
+                raise MachineTaskError("invalid_task", "submit a Gemini image task as a separate image request")
+            if gemini_task == "upscale" and prompt:
+                raise MachineTaskError("invalid_task", "upscale accepts images without a prompt")
+        if not prompt and gemini_task != "upscale":
             raise MachineTaskError("invalid_task", "prompt is required")
         input_ids = task.get("inputArtifactIds") or []
         if not isinstance(input_ids, list) or any(not isinstance(item, str) for item in input_ids):
             raise MachineTaskError("invalid_task", "inputArtifactIds must be an array of artifact IDs")
         if operation == "edit" and not input_ids:
             raise MachineTaskError("invalid_task", "edit requires a parent artifact ID")
+        if gemini_task == "upscale" and len(input_ids) > 14:
+            raise MachineTaskError("invalid_task", "upscale accepts at most 14 images")
+        if gemini_task == "decompose" and len(input_ids) != 1:
+            raise MachineTaskError("invalid_task", "layer decomposition requires one source image")
         maximum_inputs = effective_cfg.limits.get("max_input_images")
         if maximum_inputs is not None and len(input_ids) > maximum_inputs:
             raise MachineTaskError("unsupported_capability", "reference image count exceeds the configured model limit")
@@ -739,9 +761,20 @@ def run_machine_task(
                     "configured model profile does not support mask editing",
                 )
 
-        output = task.get("output") or {}
-        if not isinstance(output, dict):
-            raise MachineTaskError("invalid_task", "output must be a JSON object")
+        gemini_mask = has_mask_contract and effective_cfg.protocol in GEMINI_PROTOCOLS
+        if gemini_mask:
+            policy = task.get("maskPolicy")
+            if not isinstance(policy, dict):
+                raise MachineTaskError("invalid_task", "a Gemini canvas mask requires its signed mask policy")
+            signed_size = f"{policy.get('width')}x{policy.get('height')}"
+            if output.get("size", signed_size) != signed_size:
+                raise MachineTaskError("invalid_task", "masked edit size conflicts with the signed mask")
+            output = {key: value for key, value in output.items() if key != "size"}
+        if gemini_task == "upscale" or gemini_mask:
+            defaults = {key: value for key, value in effective_cfg.defaults.items() if key not in {"aspect_ratio", "resolution", "size"}}
+            effective_cfg = replace(effective_cfg, defaults=defaults)
+        if gemini_task and output.get("count", 1) != 1:
+            raise MachineTaskError("invalid_task", "a Gemini image task uses one provider request")
         params = resolve_machine_output(
             output,
             effective_cfg,
@@ -754,6 +787,14 @@ def run_machine_task(
             "format",
             "output_format",
         )
+        if gemini_task:
+            params["geminiTask"] = gemini_task
+            if params.get("format") not in {None, "png", "jpeg"} and not (gemini_task == "svg_layering" and params["format"] == "svg"):
+                raise MachineTaskError("invalid_task", "output format conflicts with the selected Gemini image task")
+            if gemini_task in {"decompose", "svg_layering"} and params["format"] == "jpeg":
+                raise MachineTaskError("invalid_task", "layered output requires PNG raster layers or a PNG preview")
+            if gemini_task == "upscale" and (params.get("aspectRatio") or params["resolution"] not in {None, "2K", "4K", "8K"}):
+                raise MachineTaskError("invalid_task", "upscale requires 2K, 4K or 8K without an aspect ratio")
         background_is_configured = machine_output_field_is_configured(output, effective_cfg, "background")
         repository = ArtifactRepository(Path(project_root), Path(artifact_root))
         if submission_id:
@@ -811,6 +852,8 @@ def run_machine_task(
             reference_paths=tuple(parent_paths),
         )
         if transparency is not None:
+            if transparency.plan.mode == "native-alpha":
+                effective_cfg = image_provider_requests.native_alpha_config(effective_cfg)
             params = dict(params)
             params["format"] = "png"
             params["compression"] = None
@@ -824,11 +867,12 @@ def run_machine_task(
         try:
             masked_context = prepare_masked_edit(
                 task,
-                params,
+                {**params, "size": signed_size} if gemini_mask else params,
                 Path(artifact_root),
                 parent_paths[0] if parent_paths else Path(),
                 parent_uploads[0][1] if parent_uploads else b"",
                 planned_prompt,
+                binary_mask=gemini_mask,
             )
         except ValueError as exc:
             raise MachineTaskError("invalid_task", str(exc)) from exc
@@ -843,11 +887,13 @@ def run_machine_task(
                 else 1
             ),
         }
+        if gemini_task:
+            payload["geminiTask"] = gemini_task
         if quality_is_configured:
             payload["quality"] = params["quality"]
         if background_is_configured:
             payload["background"] = params["background"]
-        if format_is_configured:
+        if format_is_configured and not (gemini_task == "svg_layering" and params["format"] == "svg"):
             payload["output_format"] = params["format"]
         if params["compression"] is not None:
             payload["output_compression"] = params["compression"]
@@ -955,10 +1001,10 @@ def run_machine_task(
                         effective_cfg.user_agent,
                         effective_cfg.url_download.get("proxy_mode") == "direct",
                         effective_cfg.proxy.get("url"),
-                        max_items=1,
+                        max_items=2 if gemini_task == "svg_layering" else 1,
                         total_limit=MAX_TOTAL_IMAGE_RESPONSE_BYTES,
                     )
-                    if len(candidate_images) != 1:
+                    if not gemini_task and len(candidate_images) != 1:
                         raise MachineTaskError(
                             "image_task_failed",
                             f"provider returned {len(candidate_images)} image(s) for candidate "
@@ -1009,7 +1055,7 @@ def run_machine_task(
                 ),
             )
             native_fallback_used = transparency is not None and transparency.plan.mode != "native-alpha"
-            parent_ids = [input_ids[0]]
+            parent_ids = input_ids if gemini_task == "upscale" else [input_ids[0]]
             if is_batch_item:
                 batch_response = response
                 images = []
@@ -1019,10 +1065,10 @@ def run_machine_task(
                     effective_cfg.user_agent,
                     effective_cfg.url_download.get("proxy_mode") == "direct",
                     effective_cfg.proxy.get("url"),
-                    max_items=params["count"],
+                    max_items={"decompose": 6, "svg_layering": 2, "upscale": len(input_ids)}.get(gemini_task, params["count"]),
                     total_limit=MAX_TOTAL_IMAGE_RESPONSE_BYTES,
                 )
-                if len(images) != params["count"]:
+                if not gemini_task and len(images) != params["count"]:
                     raise MachineTaskError(
                         "image_task_failed",
                         f"provider returned {len(images)} image(s) for a request of {params['count']}",
@@ -1045,7 +1091,7 @@ def run_machine_task(
             )
             transparency.record.update(transparency.plan.to_record())
         if transparency is not None and transparency.plan.mode == "native-alpha" and images:
-            if any(not image_has_alpha(image) for image in images):
+            if any(image_has_alpha(image) is False for image in images):
                 transparency = fallback_transparency_plan(
                     transparency,
                     prompt=prompt,

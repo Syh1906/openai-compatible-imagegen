@@ -28,6 +28,7 @@ import {
   imageDeliveryOutputSchema,
   imageIdSchema,
   outputSchema,
+  geminiEditTaskSchema,
   projectBindingIdSchema,
   transparencyInputSchema,
 } from "./image-tool-schemas.mjs";
@@ -549,6 +550,7 @@ export function createImagegenServer({
         ...projectBindingInputSchema,
         submissionKey: submissionKeySchema,
         prompt: z.string().min(1),
+        geminiTask: z.literal("svg_layering").optional(),
         modelProfileId: modelProfileIdSchema.optional(),
         transparency: transparencyInputSchema.optional(),
         ...outputSchema,
@@ -556,12 +558,13 @@ export function createImagegenServer({
       outputSchema: imageJobOutputSchema,
       annotations: writeAnnotations(),
     },
-    queueImageOperation("generate", async ({ prompt, modelProfileId, transparency, ...output }, context, taskRunner) => {
+    queueImageOperation("generate", async ({ prompt, modelProfileId, transparency, geminiTask, ...output }, context, taskRunner) => {
         return await executeImageTask(
           {
             operation: "generate",
             modelProfileId: modelProfileId || context.activeProfile || DEFAULT_MODEL_PROFILE_ID,
             prompt,
+            ...(geminiTask ? { geminiTask } : {}),
             inputArtifactIds: [],
             annotationId: null,
             ...(transparency ? { transparency } : {}),
@@ -583,7 +586,8 @@ export function createImagegenServer({
         ...projectBindingInputSchema,
         submissionKey: submissionKeySchema,
         parentImageId: imageIdSchema,
-        prompt: z.string().min(1),
+        prompt: z.string().min(1).optional(),
+        geminiTask: geminiEditTaskSchema.optional(),
         referenceImageIds: z.array(imageIdSchema).optional(),
         annotationId: annotationIdSchema.optional(),
         submissionId: submissionIdSchema.optional(),
@@ -601,6 +605,7 @@ export function createImagegenServer({
         referenceImageIds = [],
         prompt,
         modelProfileId: requestedModelProfileId,
+        geminiTask,
         transparency,
         ...output
       } = arguments_;
@@ -695,6 +700,7 @@ export function createImagegenServer({
             operation: "edit",
             modelProfileId,
             prompt,
+            ...(geminiTask ? { geminiTask } : {}),
             inputArtifactIds: [parentImageId, ...referenceImageIds],
             annotationId,
             ...(claimedSubmission ? { submissionId: claimedSubmission.receipt.id } : {}),
@@ -1444,7 +1450,10 @@ function modelHasCapability(context, modelProfileId, capability) {
   const runtimeConfig = context.apiRuntimeConfig ?? JSON.parse(context.effectiveConfigJson);
   const model = runtimeConfig?.models?.[modelProfileId];
   const protocol = runtimeConfig?.providers?.[model?.provider]?.protocol;
-  if (["mask", "markup"].includes(capability) && protocol && protocol !== "openai-compatible") return false;
+  if (protocol && protocol !== "openai-compatible") {
+    if (capability === "markup") return false;
+    if (capability === "mask" && !["gemini-generate-content", "gemini-interactions"].includes(protocol)) return false;
+  }
   return runtimeConfig?.models?.[modelProfileId]?.capabilities?.[capability] === true;
 }
 

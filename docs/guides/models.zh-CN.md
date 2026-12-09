@@ -69,9 +69,9 @@ provider 可通过 `endpoints.generate` 和 `endpoints.edit` 分别声明完整 
 
 ## 默认值与参数字段
 
-v2 的 API 透明策略位于 `models[profileId].transparency`。顶层 `transparency` 用于 Plugin 宿主图片与独立本地交付，不会覆盖 API profile；顶层 `postprocess.enabled` 仍控制本地透明处理权限。`native-alpha` 目前仅由 OpenAI-compatible 协议传输，Atlas、xAI 和 Gemini 不支持该专用参数。详见[透明设置](./configuration.zh-CN.md#透明设置)。
+v2 的 API 透明策略位于 `models[profileId].transparency`。顶层 `transparency` 用于 Plugin 宿主图片与独立本地交付，不会覆盖 API profile；顶层 `postprocess.enabled` 仍控制本地透明处理权限。OpenAI-compatible 和支持原生透明背景的 Gemini 模型可使用 `native-alpha`。详见[透明设置](./configuration.zh-CN.md#透明设置)。
 
-v2 顶层 `defaults` 只含超时与并发。图片参数放在每个模型的 `defaults`，宿主与本地输出偏好放在 `host_defaults`。原生协议只接收其实现的通用字段：xAI 使用比例、分辨率与质量；Gemini Interactions 使用比例、分辨率与格式；generateContent 使用比例与分辨率。需要精确像素尺寸时，对受支持的 PNG 使用独立本地交付选项；本地交付不提供 JPEG、WebP 转码。
+v2 顶层 `defaults` 只含超时与并发。图片参数放在每个模型的 `defaults`，宿主与本地输出偏好放在 `host_defaults`。原生协议只接收其实现的通用字段：xAI 使用比例、分辨率与质量；两种 Gemini 协议都支持传递比例、分辨率、格式和背景，具体取值取决于模型。需要精确像素尺寸时，对受支持的 PNG 使用独立本地交付选项；本地交付不提供 JPEG、WebP 转码。
 
 通用单次请求通过 Plugin 的 `size`、`aspectRatio`、`resolution`、`quality`、`format` 或 Standalone 的对应 CLI 参数传入。同一优先级不能同时指定 `size` 与比例/分辨率。更高优先级的尺寸表达会替换较低优先级的另一种表达。v2 不为将来的模型维护质量、比例或分辨率值白名单；实际可用值由所选服务决定。v1 与 Atlas 保留既有质量校验，OpenAI-compatible 生成还支持 GIF 和静态 SVG，限制见下文。
 
@@ -96,7 +96,7 @@ v2 顶层 `defaults` 只含超时与并发。图片参数放在每个模型的 `
 
 字段类型可为 `string`、`integer`、`number`、`boolean`、`object`、`array`。`path` 指向原生 JSON 字段，不能相互覆盖；`default`、`enum`、`minimum`、`maximum` 描述配置与控件。`enum` 是参数提示，不作为服务端未来取值的封锁名单。声明字段不保证服务已支持它。
 
-`capabilities` 表达该 profile 的用途，`limits.max_input_images` 可限制父图与参考图的总数。协议实现仍限制真实能力：Atlas 无编辑能力，xAI 与 Gemini 当前没有专用 mask 参数。普通区域标注可以继续用于语义编辑，不能据此承诺严格像素边界。
+`capabilities` 表达该 profile 的用途，`limits.max_input_images` 可限制父图与参考图的总数。对支持黑白硬蒙版的 Gemini 模型设置 `mask: true`。其他 Gemini 模型可使用普通区域标注。Atlas 只支持生成，xAI 支持普通参考图编辑。
 
 ## 输出尺寸限制
 
@@ -145,6 +145,63 @@ Plugin 的 `list_image_models` 和 Standalone 的 `list-models` 会返回已声�
 Standalone 可运行 `imagegen.py list-models` 查看目录，使用 `--profile` 指定 profile 或唯一别名，使用 `--parameters '{"seed":7}'` 传入单次扩展参数。JSONL 行可设置 `modelProfileId` 和 `parameters`，各行独立选模。
 
 配置升级参见[迁移](./migration.zh-CN.md)。生成与编辑后仍需按[图片任务](./image-jobs.zh-CN.md)查询所有结果、保留原图，并展示用户需要的完整交付集合。
+
+## Nano Banana 3
+
+在 API Key 路线使用已开通付费 Gemini API 的项目，让插件进程能读取环境变量 `GEMINI_API_KEY`。已有 v2 配置时，将下面的供应商和模型项合并进去，然后重新绑定项目。想保留当前默认模型，可以只在单次请求中选择 `google/banana3`。同一模型也可显式选择 `gemini-generate-content`，两种协议都使用下面的 v1beta 地址。
+
+```json
+{
+  "config_version": 2,
+  "auth_mode": "apikey",
+  "active_profile": "google/banana3",
+  "providers": {
+    "google": {
+      "protocol": "gemini-interactions",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "api_key_env": "GEMINI_API_KEY"
+    }
+  },
+  "models": {
+    "google/banana3": {
+      "provider": "google",
+      "model": "gemini-nano-banana-3",
+      "display_name": "Nano Banana 3",
+      "aliases": [
+        "banana3"
+      ],
+      "capabilities": {
+        "generate": true,
+        "edit": true,
+        "mask": true,
+        "multi_reference": true
+      },
+      "limits": {
+        "max_input_images": 14
+      },
+      "transparency": {
+        "default_route": "native-alpha",
+        "native": {
+          "enabled": true
+        }
+      }
+    }
+  },
+  "defaults": {
+    "timeout_seconds": 600
+  }
+}
+```
+
+| 用途 | 插件用法 |
+| --- | --- |
+| 透明底图标、单个物体抠图 | 生图或编辑时选择 `transparency.route: "native-alpha"`，请求模型直接输出带透明通道的 PNG。 |
+| 只修改画出的区域 | 在 API 画布选中该模型，用蒙版画笔标出改动区域。插件将原图和同尺寸黑白 PNG 发给 Google，白色允许编辑，黑色保留原图。官方要求底图从 512×512 到 2K 像素块预算，最大长宽比为 8:1。 |
+| 把海报拆成图层 | 用 `edit_image` 传海报和各层说明，设置 `geminiTask: "decompose"`。一次返回 3–6 个原文件，按叠放顺序保存，`parameters.layerIndex` 从背景层 0 开始。 |
+| 制作可改文字的 SVG | 用 `generate_image` 或 `edit_image` 传设计说明，设置 `geminiTask: "svg_layering"`。导出 SVG 可继续编辑文字和分组，同时保留一张 PNG 预览。此任务的静态 SVG 可包含内嵌的 PNG、JPEG 图层。 |
+| 放大已有图片 | 用 `edit_image` 传父图，设置 `geminiTask: "upscale"` 和目标 `resolution`（`2K`、`4K` 或 `8K`），省略提示词和宽高比。可用 `referenceImageIds` 追加图片，每张输入按顺序对应一张输出。放大到 8K 要求输入至少达到 2K 档。 |
+
+上述成组任务保留默认的 `count: 1`。按任务返回顺序展示图片，每次最多展示十张。普通生成可用 `resolution` 请求 1K、2K、4K 或 8K。处理大图时，插件可接收的单个图片文件上限为 64 MiB，整份 JSON 响应（含 base64 编码）上限为 96 MiB。本地 PNG 缩放和透明处理另有像素上限。见 [Google 模型说明](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3)和[官方图像任务示例](https://aistudio.google.com/docs/image-generation)。
 
 ## GPT Image 2.6：GIF、SVG 与原生标注
 

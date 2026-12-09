@@ -1,5 +1,6 @@
 """Bounded validation of animated GIF and static, self-contained SVG originals."""
 
+import base64
 import math
 import re
 import xml.etree.ElementTree as ET
@@ -126,7 +127,7 @@ class _BoundedSVGTreeBuilder(ET.TreeBuilder):
         return super().start(tag, attrs)
 
 
-def svg_dimensions(data):
+def svg_dimensions(data, *, inspect_plate=None):
     if len(data) > 16 * 1024 * 1024:
         raise ValueError('SVG byte budget exceeded')
     text = data.decode('utf-8-sig')
@@ -139,7 +140,8 @@ def svg_dimensions(data):
     if root.tag != '{http://www.w3.org/2000/svg}svg':
         raise ValueError('SVG namespace is required')
     for node in root.iter():
-        if node.tag.removeprefix('{http://www.w3.org/2000/svg}') not in SVG_TAGS:
+        plate = inspect_plate is not None and node.tag == '{http://www.w3.org/2000/svg}image'
+        if not plate and node.tag.removeprefix('{http://www.w3.org/2000/svg}') not in SVG_TAGS:
             raise ValueError('unsupported SVG element')
         if node.tag == '{http://www.w3.org/2000/svg}style':
             _validate_svg_value(''.join(node.itertext()))
@@ -147,6 +149,14 @@ def svg_dimensions(data):
             local = name.rsplit('}', 1)[-1].lower()
             if local.startswith('on') or local == 'base':
                 raise ValueError('active SVG attributes are unsupported')
+            if plate and name in ('href', '{http://www.w3.org/1999/xlink}href'):
+                prefix, sep, encoded = value.partition(',')
+                if not sep or prefix not in ('data:image/png;base64', 'data:image/jpeg;base64'):
+                    raise ValueError('SVG plates must contain an embedded PNG or JPEG')
+                raw = base64.b64decode(encoded, validate=True)
+                if not raw.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8')) or prefix != f'data:image/{inspect_plate(raw).image_format};base64':
+                    raise ValueError('SVG plate MIME type does not match its image')
+                continue
             if local == 'href' and not re.fullmatch(r'#[A-Za-z_][\w.:-]*', value):
                 raise ValueError('SVG references must be local')
             _validate_svg_value(value)

@@ -8,7 +8,6 @@ import re
 
 from image_transparency import TransparencyPolicy, resolve_policy as resolve_transparency_policy
 from model_profiles import CONTRACT, model_selection_fingerprint, normalize_alias, validate_image_defaults, validate_model_profiles
-from native_image_protocols import NATIVE_PROTOCOLS
 from image_parameters import resolve_parameter_defaults
 from image_size_limits import validate_model_limits
 
@@ -193,7 +192,7 @@ def list_model_profiles(raw: dict[str, Any]) -> list[dict[str, Any]]:
         if cfg.protocol != "openai-compatible":
             effective["markup"] = False
         limits = dict(cfg.limits)
-        if cfg.protocol in NATIVE_PROTOCOLS:
+        if cfg.protocol == "xai-images":
             effective["mask"] = False
         result.append({
             "id": profile_id, "provider": cfg.provider_id, "model": cfg.model,
