@@ -3,7 +3,7 @@
 import base64
 
 from scripts.image_png import PixelBuffer, encode_png_rgba, read_png_rgba_bytes
-from scripts.image_response import inspect_response_image
+from scripts.image_response import image_dimensions, inspect_response_image
 
 
 GEMINI_PROTOCOLS = {"gemini-interactions", "gemini-generate-content"}
@@ -35,7 +35,7 @@ def binary_edit_mask(mask, base):
     return encode_png_rgba(width, height, PixelBuffer(rgba))
 
 
-def configure_request(protocol, payload, task, mask):
+def configure_request(protocol, payload, task, mask, source_images):
     interactions = protocol == "gemini-interactions"
     if interactions:
         parts = payload["input"]
@@ -58,6 +58,10 @@ def configure_request(protocol, payload, task, mask):
         resolution = output.get("image_size" if interactions else "imageSize", "2K")
         if resolution not in {"2K", "4K", "8K"}:
             raise ValueError("upscale resolution must be 2K, 4K or 8K")
+        for part, image in zip(parts, source_images, strict=True):
+            mime = part["mime_type"] if interactions else part["inlineData"]["mimeType"]
+            width, height = image_dimensions(image, mime.removeprefix("image/"))
+            validate_upscale_size(width, height, resolution)
     if task == "decompose":
         instruction = next(part for part in parts if "text" in part)
         instruction["text"] += ("\nReturn 3 to 6 separate, aligned full-canvas raster layers in back-to-front order. "

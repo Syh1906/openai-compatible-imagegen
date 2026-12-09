@@ -667,6 +667,7 @@ def generate(cfg: Config, args: argparse.Namespace, task: dict[str, Any] | None 
         raise ImagegenError("GIF/SVG support original output, not raster delivery or transparency processing")
     transparency_plan = resolve_request_transparency(prompt, "generate", params, args, cfg, task)
     if transparency_plan.mode == "native-alpha":
+        cfg = image_provider_requests.native_alpha_config(cfg)
         params = dict(params)
         params["background"] = "transparent"
     validate_postprocess_args(args, task)
@@ -786,6 +787,7 @@ def edit(cfg: Config, args: argparse.Namespace, task: dict[str, Any] | None = No
         image_paths,
     )
     if transparency_plan.mode == "native-alpha":
+        cfg = image_provider_requests.native_alpha_config(cfg)
         params = dict(params)
         params["background"] = "transparent"
     validate_postprocess_args(args, task)

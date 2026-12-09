@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
+from dataclasses import replace
 from typing import Any
 from urllib.parse import quote
 
@@ -11,6 +13,22 @@ from gemini_image_tasks import GEMINI_PROTOCOLS, binary_edit_mask, configure_req
 from native_image_protocols import ADAPTERS, NATIVE_PROTOCOLS, build_request, normalize_response
 from protocol_contract import ProtocolError
 from protocol_openai_images import validate_request
+
+
+def native_alpha_config(cfg):
+    """Let the transparency plan own the Gemini background on both attempts."""
+    paths = {"gemini-interactions": ("response_format",),
+             "gemini-generate-content": ("generationConfig", "imageConfig")}
+    if cfg.protocol not in paths or not cfg.parameters:
+        return cfg
+    parameters = deepcopy(cfg.parameters)
+    group = parameters
+    for key in paths[cfg.protocol]:
+        group = group.get(key) if isinstance(group, dict) else None
+    if not isinstance(group, dict) or "background" not in group:
+        return cfg
+    del group["background"]
+    return replace(cfg, parameters=parameters)
 
 
 def request_image(cfg: Any, operation: str, payload: dict[str, Any], timeout: int, *, files: list | None = None) -> dict[str, Any]:
@@ -50,7 +68,7 @@ def request_image(cfg: Any, operation: str, payload: dict[str, Any], timeout: in
             request = build_request(cfg.protocol, cfg.model, payload["prompt"], options, images=images, count=1 if ADAPTERS[cfg.protocol].single_image else count, parameters=cfg.parameters)
             if task or mask is not None:
                 try:
-                    configure_request(cfg.protocol, request.payload, task, mask)
+                    configure_request(cfg.protocol, request.payload, task, mask, images)
                 except ValueError as exc:
                     raise ProtocolError(str(exc), "invalid_task") from exc
             response = image_transport.request_json(**common, path=request.path, payload=request.payload, auth_header=request.auth_header, sensitive_values=(payload["prompt"],))

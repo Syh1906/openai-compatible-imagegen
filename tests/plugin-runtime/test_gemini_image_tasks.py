@@ -100,6 +100,37 @@ class GeminiImageTasks(unittest.TestCase):
                 self.assertEqual(result["error"]["code"], "invalid_task")
                 send.assert_not_called()
 
+    def test_native_upscale_resolution_checks_the_source(self):
+        for protocol, parameters in [
+            ("gemini-interactions", {"response_format": {"image_size": "8K"}}),
+            ("gemini-generate-content", {"generationConfig": {"imageConfig": {"imageSize": "8K"}}}),
+        ]:
+            cfg = replace(self.cfg, protocol=protocol, parameters=parameters)
+            task = dict(operation="edit", modelProfileId=cfg.profile_id, geminiTask="upscale", inputArtifactIds=[self.parent])
+            with self.subTest(protocol=protocol), patch.object(self.runtime.image_transport, "request_json") as send:
+                result = self.runtime.run_machine_task(task, self.root, self.data, cfg)
+                self.assertEqual(result["error"]["code"], "invalid_task")
+                send.assert_not_called()
+
+    def test_alpha_retry_omits_native_profile_background_and_preserves_other_fields(self):
+        for interactions in (True, False):
+            protocol = "gemini-interactions" if interactions else "gemini-generate-content"
+            native = ({"response_format": {"background": "transparent", "aspect_ratio": "1:1"}} if interactions else
+                      {"generationConfig": {"imageConfig": {"background": "TRANSPARENT", "aspectRatio": "1:1"}}})
+            cfg = replace(self.cfg, protocol=protocol, parameters=native, transparency=self.runtime.TransparencyPolicy(
+                default_route="native-alpha", native=self.runtime.NativeTransparencyPolicy(enabled=True)))
+            task = dict(operation="generate", modelProfileId=cfg.profile_id, prompt="a cup", transparency={"route": "native-alpha"})
+            rejected = self.runtime.ProviderRequestError("background transparent unsupported", status_code=400)
+            with self.subTest(protocol=protocol), patch.object(self.runtime.image_transport, "request_json", side_effect=rejected) as send:
+                result = self.runtime.run_machine_task(task, self.root, self.data, cfg)
+                self.assertFalse(result["ok"])
+                self.assertEqual(send.call_count, 2)
+                bodies = [call.kwargs["payload"] for call in send.call_args_list]
+                settings = [(body["response_format"] if interactions else body["generationConfig"]["imageConfig"]) for body in bodies]
+                self.assertIn("background", settings[0])
+                self.assertNotIn("background", settings[1])
+                self.assertEqual(settings[1]["aspect_ratio" if interactions else "aspectRatio"], "1:1")
+
     def test_png_above_alpha_inspection_budget_is_not_reported_opaque(self):
         with patch("scripts.mask_policy.MAX_PNG_PIXELS", 1):
             self.assertIsNone(self.runtime.image_has_alpha(self.png))

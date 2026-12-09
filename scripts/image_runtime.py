@@ -23,7 +23,7 @@ for import_root in (SCRIPT_DIR, SKILL_DIR):
 import image_delivery
 import image_transport
 import image_provider_requests
-from gemini_image_tasks import GEMINI_PROTOCOLS, TASKS as GEMINI_TASKS, validate_upscale_size
+from gemini_image_tasks import GEMINI_PROTOCOLS, TASKS as GEMINI_TASKS
 from native_image_protocols import NATIVE_PROTOCOLS
 from image_request_options import resolve_request_options
 from image_size_limits import ImageSizeError, validate_request_size
@@ -35,7 +35,6 @@ from scripts.image_response import (
     MAX_JSON_RESPONSE_BYTES,
     MAX_TOTAL_IMAGE_RESPONSE_BYTES,
     decode_base64_image,
-    image_dimensions,
 )
 from scripts.artifact_repository import (
     ArtifactRepository,
@@ -834,13 +833,6 @@ def run_machine_task(
             raise MachineTaskError("unsupported_capability", "GIF/SVG originals support preview and export, not raster delivery or transparency processing")
         if any(path.suffix.lower() in {".gif", ".svg"} for path in parent_paths):
             raise MachineTaskError("unsupported_capability", "GIF/SVG originals cannot be used as edit inputs")
-        if gemini_task == "upscale":
-            try:
-                for path, image in parent_uploads:
-                    width, height = image_dimensions(image, "jpeg" if path.suffix == ".jpg" else path.suffix[1:])
-                    validate_upscale_size(width, height, params["resolution"])
-            except ValueError as exc:
-                raise MachineTaskError("invalid_task", str(exc)) from exc
         transparency = resolve_machine_transparency(
             task,
             prompt=prompt,
@@ -860,6 +852,8 @@ def run_machine_task(
             reference_paths=tuple(parent_paths),
         )
         if transparency is not None:
+            if transparency.plan.mode == "native-alpha":
+                effective_cfg = image_provider_requests.native_alpha_config(effective_cfg)
             params = dict(params)
             params["format"] = "png"
             params["compression"] = None
