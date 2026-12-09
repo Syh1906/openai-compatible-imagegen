@@ -291,7 +291,7 @@ Atlas 协议支持输出 JPEG 或 PNG 的文生图。它不支持编辑和原生
 
 ## 透明设置
 
-下面的片段使用 Standalone 扁平配置和 v1 配置的顶层策略。v2 API 请求需将其中的 `transparency` 对象放入所选 `models[profileId]`；顶层 `transparency` 保留给 Plugin 宿主图片与独立本地交付。目前只有 OpenAI-compatible 支持专用原生透明参数；Atlas、xAI 和 Gemini 需在生成后采用适用的本地处理路线。
+下面的片段使用 Standalone 扁平配置和 v1 配置的顶层策略。v2 API 请求需将其中的 `transparency` 对象放入所选 `models[profileId]`；顶层 `transparency` 保留给 Plugin 宿主图片与独立本地交付。OpenAI-compatible 和具备原生透明能力的 Gemini 模型支持该路线。见 [Nano Banana 3 配置](./models.zh-CN.md#nano-banana-3)。
 
 Plugin 新建的 OpenAI-compatible API Key 模板默认启用原生透明。Standalone 示例和设置向导保留本地透明策略，需要原生透明时显式配置；安装和更新会保留已有配置。希望旧配置也启用时，可让 Codex 合并以下设置。ChatGPT 路线不使用这些供应商参数；Atlas 需使用本地透明路线。
 

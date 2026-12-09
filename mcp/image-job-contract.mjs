@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 
 import {
-  apiDeliverySchema, batchIdSchema, batchItemsSchema, batchManifestResultSchema,
+  apiDeliverySchema, batchIdSchema, batchItemsSchema, batchManifestResultSchema, geminiEditTaskSchema,
   imageBatchResultOutputSchema, imageIdSchema, outputSchema, transparencyInputSchema,
 } from "./image-tool-schemas.mjs";
 
@@ -13,14 +13,18 @@ export const submissionKeySchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{
 const digestSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const generationRequestSchema = z.object({
   prompt: z.string().min(1), modelProfileId: z.string().min(1).optional(),
+  geminiTask: z.literal("svg_layering").optional(),
   transparency: transparencyInputSchema.optional(), ...outputSchema,
 }).strict();
 const editRequestSchema = generationRequestSchema.extend({
+  prompt: z.string().min(1).optional(),
+  geminiTask: geminiEditTaskSchema.optional(),
   parentImageId: imageIdSchema,
   referenceImageIds: z.array(imageIdSchema).optional(),
   annotationId: z.string().regex(/^ann_[0-9A-HJKMNP-TV-Z]{26}$/).optional(),
   submissionId: z.string().regex(/^sub_[0-9a-f]{32}$/).optional(),
-});
+}).refine((request) => request.geminiTask === "upscale" ? request.prompt === undefined : request.prompt !== undefined,
+  "upscale requires image-only input; other edits require a prompt");
 export const jobSpecSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("batch"), items: batchItemsSchema, concurrency: z.number().int().min(1).max(8).optional() }).strict(),
   z.object({ kind: z.literal("generate"), request: generationRequestSchema }).strict(),

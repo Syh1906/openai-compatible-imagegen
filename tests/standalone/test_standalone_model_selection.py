@@ -16,6 +16,25 @@ import imagegen
 
 
 class StandaloneModelSelectionTests(unittest.TestCase):
+    def test_gemini_transparent_cli_generation_uses_native_background(self):
+        from image_transparency import NativeTransparencyPolicy, TransparencyPolicy
+        from tests.support.python_fixtures import make_png
+        image = make_png(3, 3, 64)
+        encoded = base64.b64encode(image).decode()
+        cfg = imagegen.Config(base_url="https://example.test/v1beta", api_key="fixture", api_key_source="fixture",
+                              model="gemini-nano-banana-3", protocol="gemini-generate-content", config_version=2,
+                              capabilities={"generate": True}, defaults={}, postprocess={},
+                              transparency=TransparencyPolicy(default_route="native-alpha", native=NativeTransparencyPolicy(enabled=True)))
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "logo.png"
+            args = imagegen.build_parser().parse_args(["generate", "--transparent", "--prompt", "a logo", "--file", str(output)])
+            reply = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": encoded}}]}}]}
+            with mock.patch.object(imagegen.image_transport, "request_json", return_value=reply) as send:
+                result = imagegen.generate(cfg, args)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(send.call_args.kwargs["payload"]["generationConfig"]["imageConfig"]["background"], "TRANSPARENT")
+            self.assertEqual(output.read_bytes(), image)
+
     def test_gif_and_svg_are_not_silently_converted_by_transparency_intent(self):
         cfg = imagegen.Config(base_url="https://example.test/v1", api_key="fixture", api_key_source="fixture", model="image", defaults={}, postprocess={}, config_version=2)
         for fmt in ("gif", "svg"):

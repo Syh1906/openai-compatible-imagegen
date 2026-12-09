@@ -6,15 +6,23 @@ from protocol_contract import ImageProtocol, ImageRequest, ProtocolError, final_
 
 
 def build(model, prompt, options, inputs, count):
-    parts = [{"text": prompt}] + [{"inlineData": {"mimeType": mime, "data": data}} for mime, data in inputs]
+    parts = ([{"text": prompt}] if prompt else []) + [{"inlineData": {"mimeType": mime, "data": data}} for mime, data in inputs]
     generation_config = {"responseModalities": ["IMAGE"]}
     image_config = {target: options[source] for source, target in (("aspectRatio", "aspectRatio"), ("resolution", "imageSize")) if options.get(source) is not None}
+    if options.get("format"):
+        formats = {"png": "IMAGE_PNG", "jpeg": "IMAGE_JPEG"}
+        if options["format"] not in formats:
+            raise ProtocolError("generateContent supports PNG or JPEG raster output")
+        generation_config["responseFormat"] = {"image": {"mimeType": formats[options["format"]]}}
+    if options.get("background"):
+        image_config["background"] = options["background"].upper()
+        generation_config["responseModalities"] = ["TEXT", "IMAGE"]
     if image_config:
         generation_config["imageConfig"] = image_config
     return ImageRequest(f"models/{quote(model, safe='')}:generateContent", {"contents": [{"parts": parts}], "generationConfig": generation_config}, "x-goog-api-key")
 
 
-def normalize(response):
+def normalize(response, *, allow_svg=False):
     if response.get("promptFeedback", {}).get("blockReason"):
         raise ProtocolError("Gemini image request was blocked", "image_content_blocked")
     images = []
@@ -28,10 +36,10 @@ def normalize(response):
                 continue
             inline = part.get("inlineData", part.get("inline_data"))
             if isinstance(inline, dict) and inline.get("data"):
-                images.append(final_inline_image(inline["data"], inline.get("mimeType", inline.get("mime_type"))))
+                images.append(final_inline_image(inline["data"], inline.get("mimeType", inline.get("mime_type")), allow_svg=allow_svg))
     if not images:
         raise ProtocolError("Gemini returned no final image", "image_response_empty")
     return {"data": images}
 
 
-ADAPTER = ImageProtocol(build, normalize, frozenset({"aspectRatio", "resolution"}), single_image=True)
+ADAPTER = ImageProtocol(build, normalize, frozenset({"aspectRatio", "resolution", "format", "background"}), single_image=True, mask=True)

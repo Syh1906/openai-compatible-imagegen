@@ -10,10 +10,13 @@ def build(model, prompt, options, inputs, count):
             output[target] = options[source]
     if options.get("format") is not None:
         output["mime_type"] = "image/" + options["format"]
-    return ImageRequest("interactions", {"model": model, "input": [{"type": "text", "text": prompt}] + [{"type": "image", "mime_type": mime, "data": data} for mime, data in inputs], "response_format": output, "store": False}, "x-goog-api-key")
+    if options.get("background"):
+        output["background"] = options["background"]
+    parts = ([{"type": "text", "text": prompt}] if prompt else []) + [{"type": "image", "mime_type": mime, "data": data} for mime, data in inputs]
+    return ImageRequest("interactions", {"model": model, "input": parts, "response_format": output, "store": False}, "x-goog-api-key")
 
 
-def normalize(response):
+def normalize(response, *, allow_svg=False):
     if response.get("status") != "completed":
         raise ProtocolError("Gemini interaction did not complete", "image_response_incomplete")
     images = []
@@ -22,10 +25,10 @@ def normalize(response):
             continue
         for content in step.get("content", []):
             if isinstance(content, dict) and content.get("type") == "image" and not content.get("thought") and content.get("data"):
-                images.append(final_inline_image(content["data"], content.get("mime_type")))
+                images.append(final_inline_image(content["data"], content.get("mime_type"), allow_svg=allow_svg))
     if not images:
         raise ProtocolError("Gemini returned no final image", "image_response_empty")
     return {"data": images}
 
 
-ADAPTER = ImageProtocol(build, normalize, frozenset({"aspectRatio", "resolution", "format"}), single_image=True)
+ADAPTER = ImageProtocol(build, normalize, frozenset({"aspectRatio", "resolution", "format", "background"}), single_image=True, mask=True)

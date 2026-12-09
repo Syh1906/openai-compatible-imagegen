@@ -51,7 +51,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var define_RELEASE_IDENTITY_default;
 var init_define_RELEASE_IDENTITY = __esm({
   "<define:__RELEASE_IDENTITY__>"() {
-    define_RELEASE_IDENTITY_default = { pluginId: "openai-compatible-imagegen", pluginVersion: "1.7.0", serverBuildDigest: "41e52658f98365f62f8631f727ddf4001c8d7d18041ec53ccb73e5b83791edc8", widgetAssetDigest: "ae200b175d6da2ae5c86b3cbbe725e58d95b751b59f3496f4b5979924e1dfaeb", fingerprint: "8cc3c6b05a9513a24641", resourceUris: { result: "ui://openai-compatible-imagegen/result-8cc3c6b05a9513a24641.html", editor: "ui://openai-compatible-imagegen/editor-8cc3c6b05a9513a24641.html" } };
+    define_RELEASE_IDENTITY_default = { pluginId: "openai-compatible-imagegen", pluginVersion: "1.8.0", serverBuildDigest: "eac8373789c6ed73187b432c317565c73c3052d77588bfcfecb5a8586e0297c8", widgetAssetDigest: "ae200b175d6da2ae5c86b3cbbe725e58d95b751b59f3496f4b5979924e1dfaeb", fingerprint: "428599be4bc33d9964d9", resourceUris: { result: "ui://openai-compatible-imagegen/result-428599be4bc33d9964d9.html", editor: "ui://openai-compatible-imagegen/editor-428599be4bc33d9964d9.html" } };
   }
 });
 
@@ -31430,6 +31430,7 @@ var imageFailureDiagnosticsSchema = external_exports2.object({
   }).strict().optional()
 }).strict();
 var imageIdSchema = external_exports2.string().regex(/^img_[0-9A-HJKMNP-TV-Z]{26}$/).describe("Stable image ID in the project artifact repository");
+var geminiEditTaskSchema = external_exports2.enum(["decompose", "svg_layering", "upscale"]).describe("Nano Banana 3 image task. For upscale omit the prompt and aspect ratio; supply source images and a target resolution.");
 var projectBindingIdSchema = external_exports2.string().regex(/^pbind_[0-9a-f]{64}$/).describe("Image project binding ID");
 var batchIdSchema = external_exports2.string().regex(/^batch_[0-9A-HJKMNP-TV-Z]{26}$/).describe("Immutable batch manifest ID");
 var deliveryReceiptIdSchema = external_exports2.string().regex(/^delivery_[0-9a-f]{64}$/);
@@ -33128,15 +33129,21 @@ var digestSchema = external_exports2.string().regex(/^[a-f0-9]{64}$/);
 var generationRequestSchema = external_exports2.object({
   prompt: external_exports2.string().min(1),
   modelProfileId: external_exports2.string().min(1).optional(),
+  geminiTask: external_exports2.literal("svg_layering").optional(),
   transparency: transparencyInputSchema.optional(),
   ...outputSchema
 }).strict();
 var editRequestSchema = generationRequestSchema.extend({
+  prompt: external_exports2.string().min(1).optional(),
+  geminiTask: geminiEditTaskSchema.optional(),
   parentImageId: imageIdSchema,
   referenceImageIds: external_exports2.array(imageIdSchema).optional(),
   annotationId: external_exports2.string().regex(/^ann_[0-9A-HJKMNP-TV-Z]{26}$/).optional(),
   submissionId: external_exports2.string().regex(/^sub_[0-9a-f]{32}$/).optional()
-});
+}).refine(
+  (request) => request.geminiTask === "upscale" ? request.prompt === void 0 : request.prompt !== void 0,
+  "upscale requires image-only input; other edits require a prompt"
+);
 var jobSpecSchema = external_exports2.discriminatedUnion("kind", [
   external_exports2.object({ kind: external_exports2.literal("batch"), items: batchItemsSchema, concurrency: external_exports2.number().int().min(1).max(8).optional() }).strict(),
   external_exports2.object({ kind: external_exports2.literal("generate"), request: generationRequestSchema }).strict(),
@@ -37186,6 +37193,7 @@ function createImagegenServer({
         ...projectBindingInputSchema,
         submissionKey: submissionKeySchema,
         prompt: external_exports2.string().min(1),
+        geminiTask: external_exports2.literal("svg_layering").optional(),
         modelProfileId: modelProfileIdSchema.optional(),
         transparency: transparencyInputSchema.optional(),
         ...outputSchema
@@ -37193,12 +37201,13 @@ function createImagegenServer({
       outputSchema: imageJobOutputSchema,
       annotations: writeAnnotations2()
     },
-    queueImageOperation("generate", async ({ prompt, modelProfileId, transparency, ...output }, context, taskRunner) => {
+    queueImageOperation("generate", async ({ prompt, modelProfileId, transparency, geminiTask, ...output }, context, taskRunner) => {
       return await executeImageTask(
         {
           operation: "generate",
           modelProfileId: modelProfileId || context.activeProfile || DEFAULT_MODEL_PROFILE_ID2,
           prompt,
+          ...geminiTask ? { geminiTask } : {},
           inputArtifactIds: [],
           annotationId: null,
           ...transparency ? { transparency } : {},
@@ -37219,7 +37228,8 @@ function createImagegenServer({
         ...projectBindingInputSchema,
         submissionKey: submissionKeySchema,
         parentImageId: imageIdSchema,
-        prompt: external_exports2.string().min(1),
+        prompt: external_exports2.string().min(1).optional(),
+        geminiTask: geminiEditTaskSchema.optional(),
         referenceImageIds: external_exports2.array(imageIdSchema).optional(),
         annotationId: annotationIdSchema2.optional(),
         submissionId: submissionIdSchema2.optional(),
@@ -37237,6 +37247,7 @@ function createImagegenServer({
         referenceImageIds = [],
         prompt,
         modelProfileId: requestedModelProfileId,
+        geminiTask,
         transparency,
         ...output
       } = arguments_;
@@ -37320,6 +37331,7 @@ function createImagegenServer({
             operation: "edit",
             modelProfileId,
             prompt,
+            ...geminiTask ? { geminiTask } : {},
             inputArtifactIds: [parentImageId, ...referenceImageIds],
             annotationId,
             ...claimedSubmission ? { submissionId: claimedSubmission.receipt.id } : {},
@@ -38029,7 +38041,10 @@ function modelHasCapability(context, modelProfileId, capability) {
   const runtimeConfig = context.apiRuntimeConfig ?? JSON.parse(context.effectiveConfigJson);
   const model = runtimeConfig?.models?.[modelProfileId];
   const protocol = runtimeConfig?.providers?.[model?.provider]?.protocol;
-  if (["mask", "markup"].includes(capability) && protocol && protocol !== "openai-compatible") return false;
+  if (protocol && protocol !== "openai-compatible") {
+    if (capability === "markup") return false;
+    if (capability === "mask" && !["gemini-generate-content", "gemini-interactions"].includes(protocol)) return false;
+  }
   return runtimeConfig?.models?.[modelProfileId]?.capabilities?.[capability] === true;
 }
 function apiProviderNotConfigured() {

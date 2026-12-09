@@ -44,6 +44,7 @@ const PNG_BYTES = Buffer.from(
   "base64",
 );
 const EXPECTED_RUNTIME_FILES = [
+  "gemini_image_tasks.py",
   "image_parameters.py",
   "image_provider_requests.py",
   "image_request_options.py",

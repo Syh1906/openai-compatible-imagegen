@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import copy
+from dataclasses import replace
 import hashlib
 import importlib.util
 import json
@@ -190,6 +191,35 @@ class MaskedImageRuntimeTests(unittest.TestCase):
                 "background": "opaque",
             },
         }
+
+    def test_gemini_receives_binary_mask_and_preserves_canvas_boundaries(self):
+        for index, protocol in enumerate(("gemini-generate-content", "gemini-interactions")):
+            task = self._task()
+            task["submissionId"] = f"sub_{index + 1:032x}"
+            task["output"] = {"size": "2x2", "count": 1, "format": "png"}
+            encoded = base64.b64encode(make_png(2, 2, self.generated_pixels)).decode()
+            interactions = protocol == "gemini-interactions"
+            reply = ({"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "image", "mime_type": "image/png", "data": encoded}]}]}
+                     if interactions else {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": encoded}}]}}]})
+            cfg = replace(self.cfg, protocol=protocol, model="gemini-nano-banana-3", config_version=2)
+            with mock.patch.object(self.imagegen.image_transport, "request_json", return_value=reply) as send:
+                result = self.imagegen.run_machine_task(task, self.project_root, self.artifact_root, cfg)
+            self.assertTrue(result["ok"], result)
+            body = send.call_args.kwargs["payload"]
+            parts = body["input"] if interactions else body["contents"][0]["parts"]
+            if interactions:
+                images = [part for part in parts if part.get("type") == "image"]
+                self.assertEqual([p["annotations"][0]["reference_type"] for p in images], ["base_image", "mask"])
+                binary = images[1]["data"]
+            else:
+                images = [part for part in parts if "inlineData" in part]
+                self.assertEqual([p["imageMetadata"]["referenceType"] for p in images], ["BASE_IMAGE", "MASK"])
+                binary = images[1]["inlineData"]["data"]
+            pixels = self.imagegen.decode_png_rgba(base64.b64decode(binary)).pixels
+            self.assertEqual(list(pixels[::4]), [0, 255, 255, 0])
+            self.assertEqual(list(pixels[3::4]), [255] * 4)
+            record = self.imagegen.ArtifactRepository(self.project_root, self.artifact_root).get_artifact(result["artifacts"][0]["id"])
+            self.assertEqual(self.imagegen.decode_png_rgba(record.image_bytes).pixels[:4], bytes(self.parent_pixels[0]))
 
     def test_mask_snapshot_drives_request_prompt_postprocess_and_audit_metadata(self) -> None:
         generated = {

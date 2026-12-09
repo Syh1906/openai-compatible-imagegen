@@ -12,6 +12,7 @@ import time
 from typing import Any, Callable
 
 from scripts.image_response import inspect_response_image
+from scripts.gemini_image_tasks import validate_results
 from scripts.repository_fs import (
     DirectoryLease,
     RepositoryMutation,
@@ -238,7 +239,10 @@ class ArtifactRepository:
         for parent_id in parent_ids:
             validate_artifact_id(parent_id)
 
-        inspections = [inspect_response_image(image) for image in images]
+        task = parameters.get("geminiTask")
+        inspections = [inspect_response_image(image, layered_svg=task == "svg_layering") for image in images]
+        if task:
+            validate_results(task, inspections, len(parent_ids))
         mime_types = [FORMAT_MIME_TYPES[item.image_format] for item in inspections]
         inspected = [(item.width, item.height) for item in inspections]
         artifact_ids = [self.id_factory() for _ in images]
@@ -526,9 +530,14 @@ class ArtifactRepository:
                 )
                 if isinstance(artifact_parameters.get("submissionId"), str):
                     artifact_parameters["submissionResultIndex"] = result_index
+                image_parents = parent_ids
+                if artifact_parameters.get("geminiTask") == "decompose":
+                    artifact_parameters["layerIndex"] = result_index
+                elif artifact_parameters.get("geminiTask") == "upscale":
+                    image_parents = [parent_ids[result_index]]
                 metadata = {
                     "id": artifact_id,
-                    "parentIds": parent_ids,
+                    "parentIds": image_parents,
                     "mimeType": mime_type,
                     "width": dimensions[0],
                     "height": dimensions[1],

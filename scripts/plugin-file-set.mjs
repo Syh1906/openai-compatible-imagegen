@@ -19,6 +19,7 @@ export const sharedCoreFileNames = Object.freeze([
   "model_profiles.py",
   "image_parameters.py",
   "image_provider_requests.py",
+  "gemini_image_tasks.py",
   "image_request_options.py",
   "image_size_limits.py",
   "native_image_protocols.py",

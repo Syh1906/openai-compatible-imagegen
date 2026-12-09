@@ -44,6 +44,7 @@ test("Plugin excludes Standalone adapters while retaining the shared core", () =
   assert.equal(runtimeFileNames.includes("imagegen_cli.py"), false);
 });
 const sharedCoreFiles = [
+  "gemini_image_tasks.py",
   "image_parameters.py",
   "image_provider_requests.py",
   "image_request_options.py",
@@ -318,18 +319,18 @@ test("release mode rejects baseline metadata and publishes clean artifacts for t
 });
 
 
-test("the release source builds the current v1.7.0 artifact set", async (t) => {
+test("the release source builds the current v1.8.0 artifact set", async (t) => {
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "imagegen-release-candidate-"));
   t.after(() => rm(outputDirectory, { recursive: true, force: true }));
 
   const result = await runBuild(outputDirectory);
 
-  assert.equal(result.version, "1.7.0");
+  assert.equal(result.version, "1.8.0");
   assert.deepEqual(result.files, [
     "SHA256SUMS",
-    "openai-compatible-imagegen-codex-plugin-1.7.0.zip",
-    "openai-compatible-imagegen-shared-python-sha256-1.7.0.json",
-    "openai-compatible-imagegen-skill-1.7.0.zip",
+    "openai-compatible-imagegen-codex-plugin-1.8.0.zip",
+    "openai-compatible-imagegen-shared-python-sha256-1.8.0.json",
+    "openai-compatible-imagegen-skill-1.8.0.zip",
   ]);
   assert.deepEqual((await readdir(outputDirectory)).sort(), result.files);
 });

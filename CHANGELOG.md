@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-09
+
+### 新增
+
+- Codex Plugin 和 Standalone Skill 可通过 Gemini Interactions 或 generateContent 使用 Nano Banana 3 生成透明 PNG。插件画布支持黑白蒙版，可只修改画出的区域。
+- Codex Plugin 可将一张图片拆成 3–6 个对齐图层，或生成可编辑 SVG 和配套的 PNG 预览。已有图片可按 2K、4K 或 8K 档位放大。
+
+### 修复
+
+- 修复 Codex 内置生图成功后，插件可能找不到原图并提前切换到 API 的问题。交接中断时可继续使用已生成的原图。
+
 ## [1.7.0] - 2026-11-05
 
 ### 新增
@@ -341,7 +352,8 @@
 - Publish the initial Agent Skills-compatible image generation workflow.
 - Support OpenAI-compatible image generation, image editing, local authentication, transparent asset intent, and JSONL batches.
 
-[Unreleased]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.4.0...v1.5.0
