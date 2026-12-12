@@ -102,7 +102,15 @@ export const pluginReleaseFiles = Object.freeze([
   "assets/icon.png",
   ...distributionFiles.map((name) => `dist/${name}`),
   "skills/openai-compatible-imagegen/SKILL.md",
+  "skills/openai-compatible-imagegen/references/batch.md",
+  "skills/openai-compatible-imagegen/references/canvas.md",
   "skills/openai-compatible-imagegen/references/config.example.json",
+  "skills/openai-compatible-imagegen/references/configuration.md",
+  "skills/openai-compatible-imagegen/references/delivery.md",
+  "skills/openai-compatible-imagegen/references/editing.md",
+  "skills/openai-compatible-imagegen/references/migration.md",
+  "skills/openai-compatible-imagegen/references/parameters.md",
+  "skills/openai-compatible-imagegen/references/transparency.md",
 ].sort());
 
 export const releaseTopLevelEntries = Object.freeze([
