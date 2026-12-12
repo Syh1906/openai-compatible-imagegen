@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-13
+
 ### 变更
 
 - Codex Plugin 使用默认设置生成单张图片时，只需读取主入口。编辑、批处理、透明交付等任务按需读取相应说明。独立版 Skill 的使用方式不变。
@@ -356,7 +358,8 @@
 - Publish the initial Agent Skills-compatible image generation workflow.
 - Support OpenAI-compatible image generation, image editing, local authentication, transparent asset intent, and JSONL batches.
 
-[Unreleased]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/Syh1906/openai-compatible-imagegen/compare/v1.5.0...v1.6.0

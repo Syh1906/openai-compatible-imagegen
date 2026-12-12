@@ -51,7 +51,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var define_RELEASE_IDENTITY_default;
 var init_define_RELEASE_IDENTITY = __esm({
   "<define:__RELEASE_IDENTITY__>"() {
-    define_RELEASE_IDENTITY_default = { pluginId: "openai-compatible-imagegen", pluginVersion: "1.8.0", serverBuildDigest: "e441312d117389992f864843499d1b0519d8eb054ce4d79be36aeb2d13791563", widgetAssetDigest: "ae200b175d6da2ae5c86b3cbbe725e58d95b751b59f3496f4b5979924e1dfaeb", fingerprint: "ab28111cbb5970ed7f47", resourceUris: { result: "ui://openai-compatible-imagegen/result-ab28111cbb5970ed7f47.html", editor: "ui://openai-compatible-imagegen/editor-ab28111cbb5970ed7f47.html" } };
+    define_RELEASE_IDENTITY_default = { pluginId: "openai-compatible-imagegen", pluginVersion: "1.8.1", serverBuildDigest: "f740ab4fd7829f053525bd50349abdb1ba99d7036f41990918bd045bd8b0dab4", widgetAssetDigest: "ae200b175d6da2ae5c86b3cbbe725e58d95b751b59f3496f4b5979924e1dfaeb", fingerprint: "4880bfdc3597abe1f374", resourceUris: { result: "ui://openai-compatible-imagegen/result-4880bfdc3597abe1f374.html", editor: "ui://openai-compatible-imagegen/editor-4880bfdc3597abe1f374.html" } };
   }
 });
 
