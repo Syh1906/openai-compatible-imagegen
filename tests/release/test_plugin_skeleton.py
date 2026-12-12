@@ -25,6 +25,7 @@ PACKAGE_PATH = ROOT / "package.json"
 PACKAGE_LOCK_PATH = ROOT / "package-lock.json"
 PLUGIN_ID = "openai-compatible-imagegen"
 SKILL_PATH = ROOT / "skills" / PLUGIN_ID / "SKILL.md"
+REFERENCES = SKILL_PATH.parent / "references"
 V1_SKILL_PATH = ROOT / "SKILL.md"
 STANDALONE_AGENT_PATH = ROOT / "agents" / "openai.yaml"
 SERVER_PATH = ROOT / "dist" / "server.mjs"
@@ -210,6 +211,59 @@ class PluginSkeletonTests(unittest.TestCase):
         self.assertTrue(text.startswith("---\n"))
         self.assertIn(f"name: {PLUGIN_ID}", text)
 
+    def test_skill_routes_only_matching_tasks_before_submission(self) -> None:
+        entry = SKILL_PATH.read_text(encoding="utf-8")
+        self.assertLessEqual(len(entry), 21_000)
+        self.assertRegex(entry, r"(?i)single image[^.]*no (?:additional )?references")
+        self.assertRegex(entry, r"(?i)read (?:all|every) matching[^.]*before")
+        for topic, triggers in {
+            "editing": ("edit", "import", "export"),
+            "batch": ("candidate", "independent", "batch"),
+            "delivery": ("size", "grid", "QA"),
+            "transparency": ("transparent", "alpha"),
+            "canvas": ("canvas", "mask"),
+            "parameters": ("GIF", "SVG", "upscaling"),
+            "configuration": ("configuration", "storage"),
+            "migration": ("explicit", "migrate"),
+        }.items():
+            with self.subTest(topic=topic):
+                link = f"(references/{topic}.md)"
+                rows = [line.split("[")[0] for line in entry.splitlines() if link in line]
+                self.assertEqual(len(rows), 1)
+                for trigger in triggers:
+                    self.assertIn(trigger.lower(), rows[0].lower())
+
+    def test_single_image_generation_and_recovery_are_self_contained(self) -> None:
+        entry = SKILL_PATH.read_text(encoding="utf-8")
+        for term in (
+            "defaultAuthMode", "activeProfile", "generate_image", "submissionKey", "jobId",
+            "get_image_job", "nextOffset", "afterRevision", "resume_image_job", "expectedRevision",
+            "unknown", "localFailed", "prepare_host_image_import", "handoffId", "replayed",
+            "get_host_image_handoff", "stage_host_image_import", "finalize_host_image_import",
+            "render_image_results", "deliveryReady", "at most 10 distinct IDs per call",
+            "previously displayed IDs may be included again", "reconcile the delivery set with the user request",
+            "Do not wait for the user to request display", "historical image",
+        ):
+            self.assertIn(term, entry)
+        self.assertNotIn("without redisplaying IDs shown earlier", entry)
+        for detail in ("--source-kind", "frame_duration_ms", "prompt_only_allow", "MASK_GUARD_V2_BY_STRATEGY"):
+            self.assertNotIn(detail, entry)
+
+    def test_specialized_parameters_and_policies_are_available_on_their_own_routes(self) -> None:
+        for topic, fields in {
+            "configuration": ("initialize_image_config", "inspect_image_config", "update_image_config",
+                              "storage.output_directory", "canvas_submission_mode", "(config.example.json)"),
+            "parameters": ("geminiTask=decompose", "geminiTask=svg_layering", "geminiTask=upscale",
+                           "parameters.frame_duration_ms", "parameters.svg.model"),
+            "transparency": ("maskImageId", "prompt_only_allow", "retry_without_parameter",
+                             "fallback_route", "deliver_image", "deliveryReady"),
+            "delivery": ("limits.output_size", "deliverySize", "image_size_unsupported"),
+        }.items():
+            with self.subTest(topic=topic):
+                text = (REFERENCES / f"{topic}.md").read_text(encoding="utf-8")
+                for field in fields:
+                    self.assertIn(field, text)
+
     def test_skill_freezes_the_explicit_project_binding_flow(self) -> None:
         text = SKILL_PATH.read_text(encoding="utf-8")
 
@@ -222,9 +276,12 @@ class PluginSkeletonTests(unittest.TestCase):
         self.assertIn("never from the Plugin installation directory, MCP `cwd`, roots, Git discovery", text)
 
     def test_skill_documents_the_explicit_config_migration_gate(self) -> None:
-        text = SKILL_PATH.read_text(encoding="utf-8")
+        text = (REFERENCES / "migration.md").read_text(encoding="utf-8")
 
+        self.assertIn("skills/openai-compatible-imagegen/SKILL.md", text)
+        self.assertRegex(text, r"two levels above [^\n]*SKILL\.md")
         self.assertIn("dist/scripts/migrate_image_config.py", text)
+        self.assertIn("--source-kind plugin-v1", text)
         self.assertIn("--source-kind standalone", text)
         self.assertIn("--source-kind development-plugin", text)
         self.assertIn("--expected-source-sha256", text)
@@ -247,7 +304,7 @@ class PluginSkeletonTests(unittest.TestCase):
         self.assertIn("open_image_editor", plugin_text)
 
     def test_skill_routes_canvas_submissions_to_the_selected_edit_route(self) -> None:
-        text = SKILL_PATH.read_text(encoding="utf-8")
+        text = (REFERENCES / "canvas.md").read_text(encoding="utf-8")
         self.assertIn("On a canvas submission message", text)
         self.assertIn("prepare_image_edit_submission", text)
         self.assertIn("edit_image.submissionId", text)
@@ -256,10 +313,15 @@ class PluginSkeletonTests(unittest.TestCase):
         self.assertIn("annotationId", text)
         self.assertIn("MASK_GUARD_V2_BY_STRATEGY", text)
         self.assertIn("complete target image", text)
+        self.assertIn("editorSessionId", text)
+        self.assertIn("capabilities.markup", text)
 
     def test_skill_routes_conversation_edits_and_recovers_host_handoffs(self) -> None:
         text = SKILL_PATH.read_text(encoding="utf-8")
-        self.assertIn("conversation edits", text)
+        edits = (REFERENCES / "editing.md").read_text(encoding="utf-8")
+        for field in ("import_local_image", "export_image_artifact", "referenceImageIds",
+                      "edit_image", "parentImageId", "prepare_host_image_import"):
+            self.assertIn(field, edits)
         self.assertIn("get_host_image_handoff", text)
         self.assertIn("submissionKey", text)
         self.assertIn("fallbackEligible", text)
@@ -280,7 +342,7 @@ class PluginSkeletonTests(unittest.TestCase):
                 self.assertIn(required, guidance)
 
     def test_skill_routes_local_delivery_and_presents_only_published_derivatives(self) -> None:
-        text = SKILL_PATH.read_text(encoding="utf-8")
+        text = (REFERENCES / "delivery.md").read_text(encoding="utf-8")
 
         self.assertIn("deliver_image", text)
         self.assertIn("deliveryReady", text)
@@ -289,20 +351,12 @@ class PluginSkeletonTests(unittest.TestCase):
         self.assertIn("render_image_results", text)
 
     def test_skill_routes_heterogeneous_batches_once_without_retrying_failures(self) -> None:
-        text = SKILL_PATH.read_text(encoding="utf-8")
+        text = (REFERENCES / "batch.md").read_text(encoding="utf-8")
 
-        self.assertIn("batch_images", text)
         self.assertIn("call `batch_images` once", text)
-        for field in ("submissionKey", "jobId", "get_image_job", "nextOffset", "afterRevision", "expectedRevision"):
+        for field in ("generate_image(count=N)", "submissionKey", "requestId", "deliveryReady", "manifestReady"):
             self.assertIn(field, text)
-        self.assertIn("at most 10 distinct IDs per call", text)
-        self.assertIn("previously displayed IDs may be included again", text)
-        self.assertIn("reconcile the delivery set with the user request", text)
-        self.assertNotIn("without redisplaying IDs shown earlier", text)
-        self.assertIn("Do not wait for the user to request display", text)
-        self.assertIn("historical image", text)
         self.assertIn("Report item failures without retrying generation", text)
-        self.assertIn("For API Key requests", text)
         self.assertIn("Mask or canvas submissions", text)
         self.assertIn("one separate selected-route edit operation", text)
 

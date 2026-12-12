@@ -100,6 +100,10 @@ const standaloneFiles = [
   ...standaloneRuntimeFiles.map((name) => `scripts/${name}`),
   "scripts/quick-init.py",
 ].sort();
+const pluginSkillRoot = `skills/${pluginId}/`;
+const taskReferences = [
+  "batch", "canvas", "configuration", "delivery", "editing", "migration", "parameters", "transparency",
+].map((topic) => `references/${topic}.md`);
 const pluginFiles = [
   ".agents/plugins/marketplace.json",
   ".codex-plugin/plugin.json",
@@ -109,8 +113,9 @@ const pluginFiles = [
   "dist/server.mjs",
   "dist/widget/index.html",
   ...runtimeFileNames.map((name) => `dist/scripts/${name}`),
-  `skills/${pluginId}/SKILL.md`,
-  `skills/${pluginId}/references/config.example.json`,
+  `${pluginSkillRoot}SKILL.md`,
+  `${pluginSkillRoot}references/config.example.json`,
+  ...taskReferences.map((file) => pluginSkillRoot + file),
 ].sort();
 
 
@@ -212,14 +217,14 @@ test("Standalone releases remain independent from Plugin filesystem adapters", a
 
 test("shared prompting guidance separates assisted retries from native parameter retries", async () => {
   const prompting = await readFile(path.join(projectRoot, "references/prompting.md"), "utf8");
-  const pluginSkill = await readFile(
-    path.join(projectRoot, "skills/openai-compatible-imagegen/SKILL.md"),
+  const transparency = await readFile(
+    path.join(projectRoot, pluginSkillRoot, "references/transparency.md"),
     "utf8",
   );
   assert.match(prompting, /Standalone adapter[^.]*additional image API request only when `allow_api_retry=true`/i);
   assert.match(prompting, /Plugin[^.]*only local adjustment through that policy/i);
   assert.match(prompting, /Both adapters separately support the configured native-parameter retry/i);
-  assert.match(pluginSkill, /Even if policy contains `allow_api_retry`, do not request the image API again/);
+  assert.match(transparency, /Even if policy contains `allow_api_retry`, do not request the image API again/);
 });
 
 
@@ -464,6 +469,18 @@ test("release builder creates exact, reproducible standalone and plugin archives
   const pluginEntries = readStoredZip(firstArtifacts[pluginName]);
   assert.deepEqual([...standaloneEntries.keys()].sort(), standaloneFiles.map((name) => archiveRoot + name));
   assert.deepEqual([...pluginEntries.keys()].sort(), pluginFiles.map((name) => archiveRoot + name));
+  const skillRoot = archiveRoot + pluginSkillRoot;
+  for (const file of ["SKILL.md", ...taskReferences]) {
+    const markdown = pluginEntries.get(skillRoot + file).toString("utf8");
+    assert.doesNotMatch(markdown, /\p{Script=Han}/u, file);
+    const links = [...markdown.matchAll(/\[[^\]\n]+\]\(([^)]+)\)/g)].map((match) => match[1]);
+    if (file === "SKILL.md") assert.deepEqual(links.sort(), taskReferences);
+    for (const link of links) {
+      assert.ok(!path.posix.isAbsolute(link), `Absolute Plugin ZIP link: ${link}`);
+      const target = path.posix.join(skillRoot, path.posix.dirname(file), link);
+      assert.ok(target.startsWith(skillRoot) && pluginEntries.has(target), `Broken Plugin ZIP link: ${file} -> ${link}`);
+    }
+  }
 
   const forbidden = /(^|\/)(auth\.json|\.local|verification-scratch|node_modules|__pycache__|cache|test-results?|coverage)(\/|$)/i;
   for (const archivePath of [...standaloneEntries.keys(), ...pluginEntries.keys()]) {
