@@ -278,6 +278,65 @@ For the Codex Plugin, configure the same provider and model in the user baseline
 
 Set `ATLASCLOUD_API_KEY` in the environment before generation.
 
+## Configure MartLLM
+
+MartLLM provides an OpenAI-compatible image-generation endpoint for many image models behind one API key. Configure it with the `openai-compatible` protocol and stop `base_url` at `/v1`; the runtime appends `/images/generations`. The example below uses the `black-forest-labs/flux-3-1-image-fast` model and declares the route as generation-only. MartLLM also serves `/v1/images/edits`, but this example does not declare edits, masks, or multi-reference inputs.
+
+A Standalone `auth.json` can use:
+
+```json
+{
+  "protocol": "openai-compatible",
+  "base_url": "https://api.martllm.com/v1",
+  "api_key_env": "MARTLLM_API_KEY",
+  "model": "black-forest-labs/flux-3-1-image-fast",
+  "capabilities": {
+    "generate": true,
+    "edit": false,
+    "mask": false,
+    "multi_reference": false
+  },
+  "defaults": {
+    "size": "1024x1024"
+  }
+}
+```
+
+For the Codex Plugin, configure the same endpoint in the user baseline:
+
+```json
+{
+  "config_version": 1,
+  "auth_mode": "apikey",
+  "active_profile": "primary/flux-3-1-fast",
+  "providers": {
+    "primary": {
+      "protocol": "openai-compatible",
+      "base_url": "https://api.martllm.com/v1",
+      "api_key_env": "MARTLLM_API_KEY"
+    }
+  },
+  "models": {
+    "primary/flux-3-1-fast": {
+      "provider": "primary",
+      "model": "black-forest-labs/flux-3-1-image-fast",
+      "capabilities": {
+        "generate": true,
+        "edit": false,
+        "mask": false,
+        "multi_reference": false
+      }
+    }
+  },
+  "defaults": { "size": "1024x1024" },
+  "postprocess": { "enabled": true },
+  "transparency": { "default_route": "chroma-matting" },
+  "storage": { "output_directory": "output/imagegen" }
+}
+```
+
+Set `MARTLLM_API_KEY` in the environment before generation. The image route takes `model`, `prompt`, `n`, and `size`, and returns `data[].url`; the runtime downloads those URLs without forwarding the API key. Other model IDs and the options each model accepts are listed by `GET https://api.martllm.com/v1/models/{id}`. Use the local transparency route when transparent output is needed. See the [MartLLM media guide](https://martllm.com/docs/media?ref=agent:openai-compatible-imagegen) for current endpoint and model details.
+
 ## Image service requirements
 
 For `openai-compatible` with a `base_url` ending in `/v1`, the default paths resolve as follows. Other base paths and complete endpoint overrides are described in [model configuration](./models.md). The service and selected model must support the operations you need:

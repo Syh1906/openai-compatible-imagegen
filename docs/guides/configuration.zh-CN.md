@@ -278,6 +278,65 @@ Codex Plugin 在用户基线中配置同一个 provider 和 model：
 
 生成前在环境变量中设置 `ATLASCLOUD_API_KEY`。
 
+## 配置 MartLLM
+
+MartLLM 提供 OpenAI 兼容的图片生成端点，一个 API Key 可调用多种图片模型。使用 `openai-compatible` 协议配置，`base_url` 写到 `/v1` 为止；运行时会追加 `/images/generations`。下面的示例使用 `black-forest-labs/flux-3-1-image-fast` 模型，并将该路线声明为仅生成。MartLLM 也提供 `/v1/images/edits`，但本示例不声明编辑、蒙版或多参考图输入。
+
+Standalone 的 `auth.json` 可以写成：
+
+```json
+{
+  "protocol": "openai-compatible",
+  "base_url": "https://api.martllm.com/v1",
+  "api_key_env": "MARTLLM_API_KEY",
+  "model": "black-forest-labs/flux-3-1-image-fast",
+  "capabilities": {
+    "generate": true,
+    "edit": false,
+    "mask": false,
+    "multi_reference": false
+  },
+  "defaults": {
+    "size": "1024x1024"
+  }
+}
+```
+
+Codex Plugin 在用户基线中配置同一端点：
+
+```json
+{
+  "config_version": 1,
+  "auth_mode": "apikey",
+  "active_profile": "primary/flux-3-1-fast",
+  "providers": {
+    "primary": {
+      "protocol": "openai-compatible",
+      "base_url": "https://api.martllm.com/v1",
+      "api_key_env": "MARTLLM_API_KEY"
+    }
+  },
+  "models": {
+    "primary/flux-3-1-fast": {
+      "provider": "primary",
+      "model": "black-forest-labs/flux-3-1-image-fast",
+      "capabilities": {
+        "generate": true,
+        "edit": false,
+        "mask": false,
+        "multi_reference": false
+      }
+    }
+  },
+  "defaults": { "size": "1024x1024" },
+  "postprocess": { "enabled": true },
+  "transparency": { "default_route": "chroma-matting" },
+  "storage": { "output_directory": "output/imagegen" }
+}
+```
+
+生成前在环境变量中设置 `MARTLLM_API_KEY`。该图片路线接受 `model`、`prompt`、`n` 和 `size`，返回 `data[].url`；运行时下载这些 URL 时不会转发 API Key。其他模型 ID 及每个模型接受的参数可通过 `GET https://api.martllm.com/v1/models/{id}` 查询。需要透明输出时请使用本地透明路线。当前端点和模型详情请参阅 [MartLLM 媒体指南](https://martllm.com/docs/media?ref=agent:openai-compatible-imagegen)。
+
 ## 图片服务要求
 
 当 `openai-compatible` 的 `base_url` 以 `/v1` 结尾时，默认请求路径如下。其他基础路径及完整端点覆盖见[模型配置](./models.zh-CN.md)。服务和所选模型必须支持你需要的操作：
