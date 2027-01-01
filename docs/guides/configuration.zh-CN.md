@@ -282,31 +282,45 @@ Codex Plugin 在用户基线中配置同一个 provider 和 model：
 
 MartLLM 提供 OpenAI 兼容的图片生成端点，一个 API Key 可调用多种图片模型。使用 `openai-compatible` 协议配置，`base_url` 写到 `/v1` 为止；运行时会追加 `/images/generations`。下面的示例使用 `black-forest-labs/flux-3-1-image-fast` 模型，并将该路线声明为仅生成。MartLLM 也提供 `/v1/images/edits`，但本示例不声明编辑、蒙版或多参考图输入。
 
-Standalone 的 `auth.json` 可以写成：
+Standalone 的 `auth.json` 可以使用 v2 配置档格式：
 
 ```json
 {
-  "protocol": "openai-compatible",
-  "base_url": "https://api.martllm.com/v1",
-  "api_key_env": "MARTLLM_API_KEY",
-  "model": "black-forest-labs/flux-3-1-image-fast",
-  "capabilities": {
-    "generate": true,
-    "edit": false,
-    "mask": false,
-    "multi_reference": false
+  "config_version": 2,
+  "active_profile": "primary/flux-3-1-fast",
+  "providers": {
+    "primary": {
+      "protocol": "openai-compatible",
+      "base_url": "https://api.martllm.com/v1",
+      "api_key_env": "MARTLLM_API_KEY"
+    }
   },
-  "defaults": {
-    "size": "1024x1024"
+  "models": {
+    "primary/flux-3-1-fast": {
+      "provider": "primary",
+      "model": "black-forest-labs/flux-3-1-image-fast",
+      "capabilities": {
+        "generate": true,
+        "edit": false,
+        "mask": false,
+        "multi_reference": false
+      },
+      "defaults": {
+        "size": "1024x1024"
+      },
+      "parameters": {
+        "response_format": "b64_json"
+      }
+    }
   }
 }
 ```
 
-Codex Plugin 在用户基线中配置同一端点：
+对于 Codex Plugin，在用户基线中配置相同的服务商和模型配置档：
 
 ```json
 {
-  "config_version": 1,
+  "config_version": 2,
   "auth_mode": "apikey",
   "active_profile": "primary/flux-3-1-fast",
   "providers": {
@@ -325,17 +339,28 @@ Codex Plugin 在用户基线中配置同一端点：
         "edit": false,
         "mask": false,
         "multi_reference": false
+      },
+      "defaults": {
+        "size": "1024x1024"
+      },
+      "transparency": {
+        "default_route": "chroma-matting"
+      },
+      "parameters": {
+        "response_format": "b64_json"
       }
     }
   },
-  "defaults": { "size": "1024x1024" },
-  "postprocess": { "enabled": true },
-  "transparency": { "default_route": "chroma-matting" },
-  "storage": { "output_directory": "output/imagegen" }
+  "postprocess": {
+    "enabled": true
+  },
+  "storage": {
+    "output_directory": "output/imagegen"
+  }
 }
 ```
 
-生成前在环境变量中设置 `MARTLLM_API_KEY`。该图片路线接受 `model`、`prompt`、`n` 和 `size`，返回 `data[].url`；运行时下载这些 URL 时不会转发 API Key。其他模型 ID 及每个模型接受的参数可通过 `GET https://api.martllm.com/v1/models/{id}` 查询。需要透明输出时请使用本地透明路线。当前端点和模型详情请参阅 [MartLLM 媒体指南](https://martllm.com/docs/media?ref=agent:openai-compatible-imagegen)。
+生成前在环境变量中设置 `MARTLLM_API_KEY`。该图片路线接受 `model`、`prompt`、`n`、`size` 和 `response_format`。MartLLM 默认返回 `data[].url`，这些链接需要同一个 API Key 才能下载，而运行时下载 URL 时不会转发 API Key。因此两个示例都在模型配置档的 `parameters` 中设置 `"response_format": "b64_json"`，让图片直接包含在响应中。扁平 `auth.json` 格式和 `config_version: 1` 不接受 `parameters`，所以两个示例都使用 `config_version: 2`，`size` 放在配置档的 `defaults` 中，透明路线放在配置档上。其他模型 ID 及每个模型接受的参数可通过 `GET https://api.martllm.com/v1/models/{id}` 查询。需要透明输出时请使用本地透明路线。当前端点和模型详情请参阅 [MartLLM 媒体指南](https://martllm.com/docs/media?ref=agent:openai-compatible-imagegen)。
 
 ## 图片服务要求
 
