@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 配置指南增加 MartLLM 的 OpenAI-compatible 图片生成配置示例（Standalone 与 Codex Plugin）。
+
 ## [1.8.1] - 2026-12-13
 
 ### 变更
