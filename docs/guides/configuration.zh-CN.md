@@ -278,6 +278,61 @@ Codex Plugin 在用户基线中配置同一个 provider 和 model：
 
 生成前在环境变量中设置 `ATLASCLOUD_API_KEY`。
 
+## 配置 NexRoute
+
+NexRoute 提供 OpenAI 兼容的图片生成接口。请使用 `openai-compatible` 协议，并将 `base_url` 设置到 `/v1` 这一层；运行时会自动追加 `/images/generations`。下面的示例使用 `flux-1-schnell` 模型，并将路线声明为仅生成：该服务不提供 `/images/edits`、mask 或多参考图输入。
+
+Standalone `auth.json` 可以配置为：
+
+```json
+{
+  "protocol": "openai-compatible",
+  "base_url": "https://nexroute.run/v1",
+  "api_key_env": "NEXROUTE_API_KEY",
+  "model": "flux-1-schnell",
+  "capabilities": {
+    "generate": true,
+    "edit": false,
+    "mask": false,
+    "multi_reference": false
+  }
+}
+```
+
+Codex Plugin 请在用户基线中配置同一接口：
+
+```json
+{
+  "config_version": 1,
+  "auth_mode": "apikey",
+  "active_profile": "primary/flux-1-schnell",
+  "providers": {
+    "primary": {
+      "protocol": "openai-compatible",
+      "base_url": "https://nexroute.run/v1",
+      "api_key_env": "NEXROUTE_API_KEY"
+    }
+  },
+  "models": {
+    "primary/flux-1-schnell": {
+      "provider": "primary",
+      "model": "flux-1-schnell",
+      "capabilities": {
+        "generate": true,
+        "edit": false,
+        "mask": false,
+        "multi_reference": false
+      }
+    }
+  },
+  "postprocess": { "enabled": false },
+  "transparency": { "default_route": "chroma-matting" },
+  "storage": { "output_directory": "output/imagegen" }
+}
+```
+
+生成前在环境变量中设置 `NEXROUTE_API_KEY`。该接口的参数为 `model` 和 `prompt`；每次请求只返回一张 1024x1024 图片，因此 `n` 必须为 1，`size` 必须为 `1024x1024` 或省略，`quality` 和 `output_format` 请不要配置。响应默认返回 `data[].b64_json`。同一把 key 可用的其他图片模型见 https://nexroute.run/v1/models 。当前接口和模型详情请参阅 https://nexroute.run/docs 。
+
 ## 图片服务要求
 
 当 `openai-compatible` 的 `base_url` 以 `/v1` 结尾时，默认请求路径如下。其他基础路径及完整端点覆盖见[模型配置](./models.zh-CN.md)。服务和所选模型必须支持你需要的操作：

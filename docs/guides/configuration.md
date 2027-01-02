@@ -278,6 +278,61 @@ For the Codex Plugin, configure the same provider and model in the user baseline
 
 Set `ATLASCLOUD_API_KEY` in the environment before generation.
 
+## Configure NexRoute
+
+NexRoute provides an OpenAI-compatible image-generation endpoint. Configure it with the `openai-compatible` protocol and stop `base_url` at `/v1`; the runtime appends `/images/generations`. The example below uses the `flux-1-schnell` model and declares the route as generation-only: the service serves no `/images/edits`, masks, or multi-reference inputs.
+
+A Standalone `auth.json` can use:
+
+```json
+{
+  "protocol": "openai-compatible",
+  "base_url": "https://nexroute.run/v1",
+  "api_key_env": "NEXROUTE_API_KEY",
+  "model": "flux-1-schnell",
+  "capabilities": {
+    "generate": true,
+    "edit": false,
+    "mask": false,
+    "multi_reference": false
+  }
+}
+```
+
+For the Codex Plugin, configure the same endpoint in the user baseline:
+
+```json
+{
+  "config_version": 1,
+  "auth_mode": "apikey",
+  "active_profile": "primary/flux-1-schnell",
+  "providers": {
+    "primary": {
+      "protocol": "openai-compatible",
+      "base_url": "https://nexroute.run/v1",
+      "api_key_env": "NEXROUTE_API_KEY"
+    }
+  },
+  "models": {
+    "primary/flux-1-schnell": {
+      "provider": "primary",
+      "model": "flux-1-schnell",
+      "capabilities": {
+        "generate": true,
+        "edit": false,
+        "mask": false,
+        "multi_reference": false
+      }
+    }
+  },
+  "postprocess": { "enabled": false },
+  "transparency": { "default_route": "chroma-matting" },
+  "storage": { "output_directory": "output/imagegen" }
+}
+```
+
+Set `NEXROUTE_API_KEY` in the environment before generation. The endpoint documents `model` and `prompt`; it answers one 1024x1024 image per request, so `n` must stay 1 and `size` must stay `1024x1024` or be left out, and `quality` and `output_format` should be left out. The response carries `data[].b64_json` by default. Other image models on the same key are listed at https://nexroute.run/v1/models. See https://nexroute.run/docs for current endpoint and model details.
+
 ## Image service requirements
 
 For `openai-compatible` with a `base_url` ending in `/v1`, the default paths resolve as follows. Other base paths and complete endpoint overrides are described in [model configuration](./models.md). The service and selected model must support the operations you need:

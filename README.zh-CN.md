@@ -16,6 +16,8 @@ OpenAI 兼容图片（OpenAI-Compatible Images）把同一套图片核心发布�
 
 MuAPI 可以通过 OpenAI 兼容的图片生成路线使用。服务详情请参阅 [MuAPI 图片 API](https://muapi.ai/ai-image-api) 和 [OpenAI 兼容端点参考](https://muapi.ai/docs/openai-compatible)，然后按照下面的 [MuAPI 配置](docs/guides/configuration.zh-CN.md#配置-muapi) 操作。
 
+NexRoute 也可以通过同一路线使用。请参阅下面的 [配置 NexRoute](docs/guides/configuration.zh-CN.md#配置-nexroute)；该服务兼容 OpenAI，图片模型包括 `flux-1-schnell`、`flux-2-klein-4b` 和 `flux-2-dev`。
+
 ## 选择安装形态
 
 API Key profile 支持 OpenAI-compatible、Atlas、xAI Images、Gemini Interactions 和 Gemini generateContent 协议。供应商连接、模型别名和原生参数字段可独立配置，聊天与画布可以选择仅用于本次请求的模型。参见[多模型配置](docs/guides/models.zh-CN.md)。
